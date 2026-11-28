@@ -1,0 +1,87 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "quarry"
+version = "2.0.0"
+description = "Quarry: local-first image & document intelligence (OCR, tables, entities, searchable library)."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+license = { text = "MIT" }
+authors = [{ name = "Quarry contributors" }]
+keywords = ["ocr", "tesseract", "pdf", "document", "tables", "desktop"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: OS Independent",
+    "Environment :: X11 Applications :: Qt",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+# All runtime deps are declared here up front; feature agents must not edit this list.
+# OpenCV: rapidocr-onnxruntime hard-depends on `opencv-python`, so we depend on that
+# same wheel (never add opencv-python-headless or opencv-contrib-* alongside it — two
+# cv2 wheels overwrite each other's files).
+dependencies = [
+    "PySide6>=6.8",
+    "pymupdf>=1.24",
+    "pytesseract>=0.3.13",
+    "rapidocr-onnxruntime>=1.4",
+    "opencv-python>=4.10",
+    "numpy>=1.26",
+    "pillow>=10.4",
+    "openpyxl>=3.1",
+    "platformdirs>=4.2",
+    "python-docx>=1.1",
+]
+
+[project.optional-dependencies]
+# torch >= 2.3 ships no Intel-mac (x86_64 darwin) wheels; TrOCR is simply unavailable there.
+handwriting = [
+    "transformers>=4.44; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "torch>=2.3; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
+
+[project.scripts]
+quarry = "quarry.cli:main"
+
+[project.gui-scripts]
+quarry-gui = "quarry.app:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "pytest-qt>=4.4", "ruff>=0.6"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/quarry"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = ["Main.py", "legacy"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+
+[tool.uv]
+# The lockfile must install from wheels on every shipped platform. Without this, uv may
+# lock versions that only have wheels for the newest macOS/arm64 (e.g. onnxruntime,
+# pymupdf, opencv-python) and Intel Macs / older macOS would fall back to source builds.
+required-environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+# Supported floor: macOS 14 (Sonoma) — PySide6 6.12 and onnxruntime >= 1.24 need it.
+# Lock-time pins for platforms whose newest wheels are missing:
+#  * opencv-python 5.1 wheels require macOS 15 -> stay on 5.0.x on macOS.
+#  * pymupdf 2.x ships no Intel-mac wheel -> 1.28.x there (code must work on 1.28 and 2.x).
+constraint-dependencies = [
+    "opencv-python<5.1; sys_platform == 'darwin'",
+    "pymupdf<1.29; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]

@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
   <title>Quarry mark</title>
-  <!-- Three strata. The top slab is chamfered (the chisel cut) and lifted in Oxide: the extracted layer. -->
-  <path fill="#A3471A" d="M8 6h32.5L56 21.5V22H8z"/>
-  <rect fill="#1F1C18" x="8" y="27" width="48" height="13" rx="1.5"/>
-  <rect fill="#1F1C18" x="8" y="45" width="48" height="13" rx="1.5"/>
+  <!-- Three strata, ybz design system greys (light: text-1 / text-4 / text-6).
+       The top slab carries the chisel cut and the strongest ink: the layer being lifted out. -->
+  <path fill="#1d1d1f" d="M8 6h32.5L56 21.5V22H8z"/>
+    <rect fill="#6e6e73" x="8" y="27" width="48" height="13" rx="1.5"/>
+    <rect fill="#aeaeb2" x="8" y="45" width="48" height="13" rx="1.5"/>
 </svg>

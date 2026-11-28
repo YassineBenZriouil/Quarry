@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="312" height="80" viewBox="0 0 312 80" color="#1F1C18">
+<svg xmlns="http://www.w3.org/2000/svg" width="312" height="80" viewBox="0 0 312 80" color="#1d1d1f">
   <title>Quarry lockup</title>
   <g transform="translate(0 8)">
-    <path fill="#A3471A" d="M8 6h32.5L56 21.5V22H8z"/>
-    <rect fill="currentColor" x="8" y="27" width="48" height="13" rx="1.5"/>
-    <rect fill="currentColor" x="8" y="45" width="48" height="13" rx="1.5"/>
+    <path fill="#1d1d1f" d="M8 6h32.5L56 21.5V22H8z"/>
+    <rect fill="#6e6e73" x="8" y="27" width="48" height="13" rx="1.5"/>
+    <rect fill="#aeaeb2" x="8" y="45" width="48" height="13" rx="1.5"/>
   </g>
   <g transform="translate(76 4)">
   <g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round">

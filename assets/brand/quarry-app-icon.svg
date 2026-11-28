@@ -1,17 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <title>Quarry app icon</title>
-  <defs>
-    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2A2723"/>
-      <stop offset="1" stop-color="#1A1816"/>
-    </linearGradient>
-  </defs>
-  <!-- macOS grid: 824x824 body centred on a 1024 canvas, ~22.5% corner radius -->
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#ground)"/>
-  <rect x="100.5" y="100.5" width="823" height="823" rx="184.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.08"/>
-  <g transform="translate(232 232) scale(8.75)">
-    <path fill="#E08A52" d="M8 6h32.5L56 21.5V22H8z"/>
-    <rect fill="#ECE8E1" x="8" y="27" width="48" height="13" rx="1.5"/>
-    <rect fill="#C9C2B6" x="8" y="45" width="48" height="13" rx="1.5"/>
+  <!-- ybz family icon: full-bleed black rounded square (as FlipClock / Life Toolbox),
+       no gradient, no inner edge, no shadow. Slabs in text-1 / text-4 / text-6. -->
+  <rect width="1024" height="1024" rx="200" fill="#000000"/>
+  <g transform="translate(160 160) scale(11)">
+    <path fill="#ffffff" d="M8 6h32.5L56 21.5V22H8z"/>
+    <rect fill="#8a8a8a" x="8" y="27" width="48" height="13" rx="1.5"/>
+    <rect fill="#4a4a4a" x="8" y="45" width="48" height="13" rx="1.5"/>
   </g>
 </svg>

@@ -1,41 +1,44 @@
-# Quarry brand guide
+# Quarry and the ybz design system
 
 Quarry is a local-first desktop app that takes text and data out of images and
 documents: OCR, PDF extraction, tables, structured exports and a searchable
-library. This guide defines the identity and the design tokens. The code
-version of every token lives in `src/quarry/ui/theme/tokens.py`, which must
-match this document exactly.
+library. Visually it belongs to the same family as **Life Toolbox (LTB)** and
+**FlipClock**. All three use the **ybz design system**: Apple-HIG derived,
+black and white, flat, with depth from surface luminance and a single colour,
+`#ff3b30`, that means "error".
 
-![Theme preview, light and dark](brand/preview.png)
+This document covers how Quarry uses the system: the tokens, how they map to Qt,
+and the few Quarry-specific extensions. The values in code live in
+`src/quarry/ui/theme/tokens.py`, which must match this document exactly.
+
+> **Source of truth.** The system is defined today by LTB
+> (`context/design.md`, `src/index.css`) and applied outside LTB by FlipClock. A
+> separate `ybz-design-system` repo will become the canonical source. When
+> it does, Quarry's tokens should be generated from it, and the Known contrast
+> exceptions table (§4.4) is the list of issues for that repo to resolve.
+
+![Theme preview: dark (default) and light](brand/preview.png)
 
 ---
 
 ## 1. Name and idea
 
-**Quarry** (noun) is a place where stone is cut out of the ground; (verb) to
+**Quarry** (noun): a place where stone is cut out of the ground. (Verb): to
 extract something with effort. The app does that to images and documents: it
 cuts the text and data out of a scan and hands it over as material you can
 work with.
 
-The visual language follows from that:
-
-- **Strata.** Content sits in layers: ground, surface, raised. Depth comes from
-  tone and a 1px edge, not from glow.
-- **Cut stone.** Shapes are flat and geometric, with crisp edges and small
-  radii. One chamfered corner (the chisel cut) is the signature detail.
-- **Mineral colour.** Warm limestone neutrals, basalt darks, and one accent:
-  **Oxide**, the iron-rust colour of freshly cut rock.
-
-We stay away from the generic "AI app" look: no purple or blue gradients, no
-glows, no sparkle emoji, no gradient text, no "magic" wands.
+The idea now shows only in the mark: three stacked slabs with a chisel cut on
+the top one. Everything else follows the shared system. There are no brand
+colours, no texture and no decoration. The user's document is the hero, and the
+interface is the stage.
 
 ### Tagline
 
 > **Get the text out.**
 
-Secondary lines, for the website or store listing:
-"Text and tables from any image or PDF, on your own machine." /
-"Scan in, data out. Nothing leaves your computer."
+Secondary lines: "Text and tables from any image or PDF, on your own
+machine." / "Scan in, data out. Nothing leaves your computer."
 
 ## 2. Voice and tone
 
@@ -49,18 +52,18 @@ Quarry talks like a skilled tradesperson: direct, plain and confident, never cut
 | "Runs on this computer. Nothing is uploaded." | "Powered by cutting-edge AI" |
 
 - Use verbs on buttons: *Extract*, *Export*, *Add files*, *Retry*.
-- Use sentence case everywhere, including titles and buttons. No all caps
-  except file-type labels (PDF, CSV).
+- Write in sentence case. Uppercase appears only on micro-labels (section
+  labels, form-row labels, table headers), and the theme applies it, so you
+  write the source string in sentence case ("Engine", not "ENGINE").
 - Use numbers, not adjectives: "98% confidence", "1.2 s per page".
 - Errors say what happened, then what to do. Don't blame the user.
-- Privacy is a fact, not a slogan: state it once and plainly.
 
 ## 3. Logo
 
 | Asset | File |
 |---|---|
-| Mark (colour, light backgrounds) | `assets/brand/quarry-mark.svg` |
-| Mark (colour, dark backgrounds) | `assets/brand/quarry-mark-dark.svg` |
+| Mark (light backgrounds) | `assets/brand/quarry-mark.svg` |
+| Mark (dark backgrounds) | `assets/brand/quarry-mark-dark.svg` |
 | Mark (single colour, `currentColor`) | `assets/brand/quarry-mark-mono.svg` |
 | Wordmark (`currentColor`) | `assets/brand/quarry-wordmark.svg` |
 | Lockup (light / dark) | `assets/brand/quarry-lockup.svg`, `quarry-lockup-dark.svg` |
@@ -68,161 +71,171 @@ Quarry talks like a skilled tradesperson: direct, plain and confident, never cut
 | App icon PNGs | `assets/brand/png/quarry-{16,32,64,128,256,512,1024}.png` |
 | Windows / macOS | `assets/brand/quarry.ico`, `assets/brand/quarry.icns` |
 
-**The mark** is three strata. The top slab has its corner cut off (the chisel
-cut, which also reads as a document's folded corner) and is coloured Oxide:
-it is the layer being lifted out. The mark is built on a 64-unit grid with
-slabs 13–16 units tall and 5-unit gaps, so it still reads at 16 px.
+**The mark** is three strata on a 64-unit grid: slabs 13–16 units tall with
+5-unit gaps, so it still reads at 16 px. The top slab has the chisel cut (it
+also reads as a document's folded corner) and gets the strongest ink: it is the
+layer being lifted out. The two lower slabs step down through the system greys:
 
-**The wordmark** is a custom lowercase monoline drawn with geometric strokes
-(stroke = ⅕ of x-height). It is outlined as strokes in SVG, so it doesn't
-depend on any installed font. Never retype "quarry" in a font in its place.
+| | Top slab | Middle | Bottom |
+|---|---|---|---|
+| On light | `#1d1d1f` (text-1) | `#6e6e73` (text-4) | `#aeaeb2` (text-6) |
+| On dark | `#ffffff` (text-1) | `#8a8a8a` (text-4) | `#4a4a4a` (text-6) |
+
+**The wordmark** is a custom lowercase monoline (stroke = ⅕ of x-height),
+outlined as strokes so it doesn't depend on an installed font. It is always
+`text-1`. Never retype "quarry" in a font in its place.
+
+**The app icon** matches the FlipClock and LTB icons: a full-bleed black
+rounded square (1024 canvas, 200 px corner radius) with no gradient, inner edge
+or shadow. The mark sits in the middle at 11× (≈ 52 % of the width) in
+`#ffffff` / `#8a8a8a` / `#4a4a4a`. The `.ico` and `.icns` are rendered from the
+same SVG.
 
 **Rules**
 
 - Clear space around the mark is at least ¼ of its height on every side.
 - The smallest sizes are 16 px for the mark and 72 px wide for the lockup.
-- The only permitted colourways are: Oxide + Basalt on light; Oxide (dark) +
-  Limestone on dark; single colour (any one token colour) for embossing,
-  favicons and monochrome contexts.
-- Don't rotate, outline, add shadows or gradients to the mark, recolour the
-  lower strata in the accent, or separate the slabs further apart.
-- **The app icon** sits on a basalt rounded square (824/1024 body, 185 px
-  corner radius, macOS grid) with a hairline 8% white inner edge. The lowest
-  slab is a step darker, which gives a sense of depth without a shadow. The
-  Windows `.ico` uses the full-bleed body without the macOS margin.
+- The mark is monochrome only: the grey steps above, or one colour
+  (`quarry-mark-mono.svg`). Never colour it, outline it, add a shadow or
+  gradient, or move the slabs further apart.
+
+![Icons and brand assets](brand/icons.png)
 
 ## 4. Colour
 
-Two themes share one set of semantic roles. Components use roles, never raw
-hex values. Neutrals are slightly warm (limestone / basalt). There is exactly
-one brand hue, **Oxide**. Status colours are muted earth tones so they sit
-alongside it without clashing.
+### 4.1 Tokens (ybz design system)
 
-### 4.1 Semantic roles
+These are LTB's `--c-*` tokens, one to one. Dark is the default theme.
 
-| Role | Light | Dark | Use |
+| Token (`tokens.py`) | LTB | Dark | Light | Use |
+|---|---|---|---|---|
+| `bg` | `--c-bg` | `#000000` | `#f5f5f7` | Page ground; also the recessed ground of inputs and wells |
+| `surface_1` | `--c-surface-1` | `#0a0a0a` | `#ffffff` | Sidebar, inspector, status bar, menus, segmented track |
+| `surface_2` | `--c-surface-2` | `#111111` | `#fafafa` | Cards, panels, dialogs, tables |
+| `border_main` | `--c-border` | `#1a1a1a` | `#d5d5d5` | Structural edges (sidebar, bars, menus) |
+| `border_sub` | `--c-border-sub` | `#1e1e1e` | `#e5e5e5` | Card edges, hairline dividers |
+| `border_in` | `--c-border-in` | `#2a2a2a` | `#c7c7c7` | Input and ghost-button borders, chips |
+| `hover` | `--c-hover` | `#141414` | `#f0f0f2` | Hover wash |
+| `active` | `--c-active` | `#1a1a1a` | `#e8e8ed` | Selected / pressed fill (nav item, tab pill, checked button) |
+| `text_1` | `--c-text-1` | `#ffffff` | `#1d1d1f` | Headlines, active labels, key values, focus ring |
+| `text_2` | `--c-text-2` | `#c7c7c7` | `#555555` | Secondary values, extracted text, menu items |
+| `text_3` | `--c-text-3` | `#999999` | `#888888` | Decorative only (fails in light, see §4.4) |
+| `text_4` | `--c-text-4` | `#8a8a8a` | `#6e6e73` | Labels, metadata, inactive nav and tabs, secondary buttons |
+| `text_5` | `--c-text-5` | `#6e6e6e` | `#8e8e93` | Ghost icons, large-progress fill. Never text in light |
+| `text_6` | `--c-text-6` | `#4a4a4a` | `#aeaeb2` | Placeholder, disabled (exempt) |
+| `btn_bg` | `--c-btn-bg` | `#ffffff` | `#1d1d1f` | Primary button fill, checked checkbox |
+| `btn_text` | `--c-btn-text` | `#000000` | `#ffffff` | Primary button label |
+| `error` | `--c-error` | `#ff3b30` | `#ff3b30` | Errors only: invalid borders, failed state, danger outline |
+| `scrim` | `--c-scrim` | `#000000` @ 60 % | `#000000` @ 25 % | Modal backdrop |
+
+**Derived tokens.** Qt widgets have no `opacity`, so the system's "hover =
+opacity .85, press = opacity .65" is precomputed (`tokens.blend`, over
+`surface_2`):
+
+| Token | Dark | Light | Rule |
 |---|---|---|---|
-| `bg` | `#F4F2EE` | `#161513` | Window ground |
-| `surface` | `#FBFAF8` | `#1C1B18` | Cards, panels, lists |
-| `surface_alt` | `#ECE9E3` | `#121110` | Sidebar, table header, status bar |
-| `surface_raised` | `#FFFFFF` | `#262420` | Inputs, menus, popovers, dialogs |
-| `surface_sunken` | `#EFECE6` | `#11100E` | Image canvas, code wells |
-| `border` | `#DDD8CF` | `#34312C` | Dividers, card edges (decorative) |
-| `border_strong` | `#8F877B` | `#7A7368` | Control boundaries (≥ 3:1) |
-| `text` | `#1F1C18` | `#ECE8E1` | Primary text and icons |
-| `text_muted` | `#5E584F` | `#A49D92` | Secondary text (AA on every ground) |
-| `text_disabled` | `#A8A196` | `#5F5A52` | Disabled only (exempt) |
-| `accent` | `#A3471A` | `#E08A52` | Oxide: primary actions, selection, links |
-| `accent_hover` | `#8C3C15` | `#EBA06F` | |
-| `accent_pressed` | `#743110` | `#D07740` | |
-| `accent_text` | `#FFFFFF` | `#1A0E06` | Text and icons on accent fills |
-| `accent_subtle` | `#F5E6DC` | `#33231A` | Selected nav item, chips, active dropzone |
-| `success` / `_subtle` | `#2E6B3A` / `#E4EFE5` | `#6DC287` / `#1D2B20` | Done, high confidence |
-| `warning` / `_subtle` | `#875800` / `#F6EBD3` | `#E2B445` / `#2E2614` | Low quality, needs review |
-| `danger` / `_subtle` | `#B02A20` / `#F8E1DE` | `#F07C70` / `#341C19` | Failed, destructive |
-| `danger_hover` | `#952219` | `#F59489` | |
-| `danger_text` | `#FFFFFF` | `#1A0806` | Text on danger fills |
-| `info` / `_subtle` | `#2A5B88` / `#E0EAF4` | `#80B3E6` / `#18242F` | Neutral notices |
-| `focus_ring` | `#A3471A` | `#E08A52` | 2 px keyboard focus ring |
-| `selection` | `#F0DCCD` | `#4B3022` | Text and row selection |
-| `selection_text` | `#1F1C18` | `#ECE8E1` | |
-| `hover` | `#E6E2DB` | `#2A2824` | Neutral hover wash |
-| `pressed` | `#DCD7CE` | `#33302B` | Neutral pressed wash, inactive selection |
-| `scrim` | `#1F1C18` @ 40% | `#000000` @ 65% | Modal backdrop |
-| `shadow` | `#1F1C18` @ 15% | `#000000` @ 50% | Drop-shadow colour |
+| `btn_hover` | `#dbdbdb` | `#3e3e40` | `btn_bg` at 85 % |
+| `btn_pressed` | `#acacac` | `#6a6a6c` | `btn_bg` at 65 % |
+| `error_text` | `#ff3b30` | `#1d1d1f` | Error *copy*. Red passes 4.5:1 only on dark; in light the copy is `text_1`, and the red stays on the border or icon next to it |
+| `selection` | `#4a4a4a` | `#c7c7c7` | Text selection in editors (with `selection_text` = `text_1`) |
+| `shadow` | transparent | transparent | The system has no shadows |
 
-Tooltips are inverted in light mode (`#1F1C18` on `#F4F2EE` text) and use
-`#3A3732` / `#F4F1EB` in dark mode.
+### 4.2 Legacy role names
 
-On a primary (accent) or danger button, the focus ring uses `text` instead
-of `focus_ring`, so it stays visible against the fill.
+UI code written before the redesign uses semantic roles. They stay as aliases
+onto the system, so nothing breaks, and new code should use the token names
+above.
 
-### 4.2 OCR overlay palette
-
-Overlay boxes are drawn on top of page images. The stroke is opaque and
-`stroke_width` = 1.5 px. The fill uses the same hue at alpha 38/255 (≈15%),
-or 64/255 when hovered. **Confidence is never shown by colour alone:** the
-stroke style also changes (solid = high, dashed = medium, dotted = low).
-
-| Token | Light | Dark | Meaning |
-|---|---|---|---|
-| `conf_high` | `#2E7D4F` | `#5FCB8A` | ≥ 90% (solid) |
-| `conf_medium` | `#B07A00` | `#F0C04A` | 60–90% (dashed 4/3) |
-| `conf_low` | `#C2362B` | `#FF7A6E` | < 60% (dotted 1/3) |
-| `block_text` | `#2F6FB0` | `#6FAEF0` | Paragraph / line |
-| `block_title` | `#A3471A` | `#F09A62` | Heading |
-| `block_table` | `#7A5AA8` | `#B497E6` | Table region / cells |
-| `block_figure` | `#2D8A86` | `#5CC9C2` | Figure / image |
-| `block_list` | `#6B7A2E` | `#B6C75A` | List |
-| `block_handwriting` | `#B8457A` | `#F08BB8` | Handwriting |
-| `selected` | `#1F1C18` | `#FFFFFF` | Selected box (2 px, plus handles) |
+| Role | Now | Notes |
+|---|---|---|
+| `surface` / `surface_alt` / `surface_raised` / `surface_sunken` | `surface_2` / `surface_1` / `surface_2` / `bg` | |
+| `border` / `border_strong` | `border_main` / `border_in` | |
+| `text` / `text_muted` / `text_disabled` | `text_1` / `text_4` / `text_6` | |
+| `accent` | `text_1` | The "accent" is monochrome: white in dark, near-black in light |
+| `accent_hover` / `accent_pressed` / `accent_text` | `btn_hover` / `btn_pressed` / `btn_text` | |
+| `accent_subtle` | `active` | Selected fill |
+| `success` / `_subtle` | `text_2` / `hover` | Neutral grey. Never green |
+| `warning` / `_subtle` | `text_1` / `active` | The strongest neutral; labels add weight 600 |
+| `info` / `_subtle` | `text_4` / `hover` | |
+| `danger` | `error` | |
+| `danger_text` | `error_text` | |
+| `danger_hover` / `danger_subtle` | `hover` | Danger is never a fill |
+| `focus_ring` | `text_1` | |
+| `pressed` | `active` | |
 
 ### 4.3 Contrast verification (WCAG 2.2 AA)
 
-Ratios are computed with the WCAG relative-luminance formula, straight from
-`tokens.py`. Text needs ≥ 4.5:1. Focus rings and control boundaries
-(1.4.11 non-text contrast) need ≥ 3:1. **All 114 checks (57 pairs × 2 themes) pass**, so text-sized
-use of every status colour is safe on every ground.
+Computed with the WCAG relative-luminance formula, straight from `tokens.py`.
+Text needs at least 4.5:1. Focus rings and the boundaries of controls that carry meaning
+need at least 3:1 (1.4.11). **Every pair that Quarry uses for text, focus or control
+state passes in both themes:**
 
-| Foreground | Background | Min | Light | Dark |
+| Foreground | Background | Min | Dark | Light |
 |---|---|---|---|---|
-| `text` | `bg` | 4.5:1 | 15.18 | 14.94 |
-| `text` | `surface` | 4.5:1 | 16.27 | 14.10 |
-| `text` | `surface_alt` | 4.5:1 | 14.00 | 15.45 |
-| `text` | `surface_raised` | 4.5:1 | 16.97 | 12.69 |
-| `text` | `surface_sunken` | 4.5:1 | 14.39 | 15.57 |
-| `text_muted` | `bg` | 4.5:1 | 6.29 | 6.79 |
-| `text_muted` | `surface` | 4.5:1 | 6.74 | 6.41 |
-| `text_muted` | `surface_alt` | 4.5:1 | 5.81 | 7.02 |
-| `text_muted` | `surface_raised` | 4.5:1 | 7.04 | 5.77 |
-| `text_muted` | `surface_sunken` | 4.5:1 | 5.97 | 7.08 |
-| `accent` | `bg` | 4.5:1 | 5.41 | 6.89 |
-| `accent` | `surface` | 4.5:1 | 5.80 | 6.50 |
-| `accent` | `surface_alt` | 4.5:1 | 4.99 | 7.12 |
-| `accent` | `surface_raised` | 4.5:1 | 6.05 | 5.85 |
-| `accent` | `surface_sunken` | 4.5:1 | 5.13 | 7.18 |
-| `success` | `bg` | 4.5:1 | 5.73 | 8.44 |
-| `success` | `surface` | 4.5:1 | 6.14 | 7.97 |
-| `success` | `surface_alt` | 4.5:1 | 5.28 | 8.73 |
-| `success` | `surface_raised` | 4.5:1 | 6.40 | 7.17 |
-| `success` | `surface_sunken` | 4.5:1 | 5.43 | 8.80 |
-| `warning` | `bg` | 4.5:1 | 5.48 | 9.43 |
-| `warning` | `surface` | 4.5:1 | 5.88 | 8.90 |
-| `warning` | `surface_alt` | 4.5:1 | 5.06 | 9.74 |
-| `warning` | `surface_raised` | 4.5:1 | 6.13 | 8.00 |
-| `warning` | `surface_sunken` | 4.5:1 | 5.20 | 9.82 |
-| `danger` | `bg` | 4.5:1 | 5.87 | 6.80 |
-| `danger` | `surface` | 4.5:1 | 6.29 | 6.42 |
-| `danger` | `surface_alt` | 4.5:1 | 5.42 | 7.03 |
-| `danger` | `surface_raised` | 4.5:1 | 6.57 | 5.77 |
-| `danger` | `surface_sunken` | 4.5:1 | 5.57 | 7.08 |
-| `info` | `bg` | 4.5:1 | 6.37 | 8.26 |
-| `info` | `surface` | 4.5:1 | 6.82 | 7.80 |
-| `info` | `surface_alt` | 4.5:1 | 5.87 | 8.54 |
-| `info` | `surface_raised` | 4.5:1 | 7.12 | 7.01 |
-| `info` | `surface_sunken` | 4.5:1 | 6.04 | 8.61 |
-| `accent_text` | `accent` | 4.5:1 | 6.05 | 7.15 |
-| `accent_text` | `accent_hover` | 4.5:1 | 7.58 | 8.83 |
-| `accent_text` | `accent_pressed` | 4.5:1 | 9.59 | 5.76 |
-| `danger_text` | `danger` | 4.5:1 | 6.57 | 7.23 |
-| `danger_text` | `danger_hover` | 4.5:1 | 8.33 | 8.77 |
-| `accent` | `accent_subtle` | 4.5:1 | 4.96 | 5.68 |
-| `text` | `accent_subtle` | 4.5:1 | 13.93 | 12.32 |
-| `success` | `success_subtle` | 4.5:1 | 5.42 | 6.85 |
-| `warning` | `warning_subtle` | 4.5:1 | 5.18 | 7.73 |
-| `danger` | `danger_subtle` | 4.5:1 | 5.26 | 5.90 |
-| `info` | `info_subtle` | 4.5:1 | 5.84 | 7.14 |
-| `selection_text` | `selection` | 4.5:1 | 12.79 | 9.85 |
-| `text` | `hover` | 4.5:1 | 13.14 | 12.05 |
-| `text` | `pressed` | 4.5:1 | 11.84 | 10.76 |
-| `text_muted` | `hover` | 4.5:1 | 5.45 | 5.48 |
-| `focus_ring` | `bg` | 3:1 | 5.41 | 6.89 |
-| `focus_ring` | `surface` | 3:1 | 5.80 | 6.50 |
-| `focus_ring` | `surface_raised` | 3:1 | 6.05 | 5.85 |
-| `border_strong` | `surface` | 3:1 | 3.40 | 3.67 |
-| `border_strong` | `surface_raised` | 3:1 | 3.55 | 3.30 |
-| `border_strong` | `bg` | 3:1 | 3.17 | 3.89 |
-| tooltip text | tooltip bg | 4.5:1 | 15.18 | 10.51 |
+| `text_1` | `bg` | 4.5 | 21.00 | 15.46 |
+| `text_1` | `surface_1` | 4.5 | 19.80 | 16.83 |
+| `text_1` | `surface_2` | 4.5 | 18.88 | 16.12 |
+| `text_1` | `hover` | 4.5 | 18.42 | 14.79 |
+| `text_1` | `active` | 4.5 | 17.40 | 13.78 |
+| `text_2` | `bg` | 4.5 | 12.42 | 6.85 |
+| `text_2` | `surface_1` | 4.5 | 11.71 | 7.46 |
+| `text_2` | `surface_2` | 4.5 | 11.17 | 7.14 |
+| `text_2` | `active` | 4.5 | 10.30 | 6.10 |
+| `text_4` | `bg` | 4.5 | 6.08 | 4.66 |
+| `text_4` | `surface_1` | 4.5 | 5.73 | 5.07 |
+| `text_4` | `surface_2` | 4.5 | 5.47 | 4.86 |
+| `btn_text` | `btn_bg` | 4.5 | 21.00 | 16.83 |
+| `btn_text` | `btn_hover` | 4.5 | 15.17 | 10.67 |
+| `btn_text` | `btn_pressed` | 4.5 | 9.25 | 5.40 |
+| `error_text` | `bg` | 4.5 | 5.92 | 15.46 |
+| `error_text` | `surface_2` | 4.5 | 5.32 | 16.12 |
+| `selection_text` | `selection` | 4.5 | 8.86 | 9.96 |
+| `text_1` (large progress label) | `text_5` (its fill) | 4.5 | 5.10 | 5.16 |
+| `focus_ring` | `bg` | 3 | 21.00 | 15.46 |
+| `focus_ring` | `surface_1` | 3 | 19.80 | 16.83 |
+| `focus_ring` | `surface_2` | 3 | 18.88 | 16.12 |
+| focused input border (`text_1`) | `border_in` (resting) | 3 | 14.35 | 9.96 |
+| checkbox / radio border (`text_4`) | `surface_2` | 3 | 5.47 | 4.86 |
+| `error` (border, icon) | `bg` | 3 | 5.92 | 3.26 |
+| `error` (border, icon) | `surface_2` | 3 | 5.32 | 3.40 |
+
+Rules the stylesheet follows because of these numbers:
+
+- Meaningful text only uses `text_1`, `text_2` or `text_4`. `text_3` and
+  `text_5` are never text (they fail in light), and `text_6` is only for
+  placeholders and disabled states.
+- `text_4` on `hover` (4.46:1) and on `active` (4.15:1) fails in light, so
+  hovered nav rows lift their label to `text_2`, and selected rows use `text_1`.
+- In light mode error copy is `text_1`, next to a red border, chip outline or
+  icon. Red copy is only used on dark grounds, where it passes.
+- Danger buttons are outlined, never filled: white on `#ff3b30` is 3.55:1.
+
+### 4.4 Known contrast exceptions (inherited from LTB)
+
+Quarry keeps the LTB values exactly, so these pairs fail and are recorded here
+for the `ybz-design-system` repo to resolve. Quarry works around each one as
+described.
+
+| Pair | Dark | Light | Required | Where it shows up / workaround |
+|---|---|---|---|---|
+| `text_3` on `bg` | 7.37 | **3.26** | 4.5 | Not used for text in Quarry |
+| `text_3` on `surface_2` | 6.63 | **3.40** | 4.5 | Not used for text in Quarry |
+| `text_5` on `bg` | 4.12 | **2.99** | 4.5 (3 for icons) | Inactive icons only; labels beside them carry the meaning |
+| `text_5` on `surface_1` | 3.88 | **3.26** | 4.5 | Same: icons only, never text |
+| `text_5` on `surface_2` | 3.70 | **3.12** | 4.5 | Same |
+| `text_4` on `hover` | 5.34 | **4.46** | 4.5 | Hovered nav label switches to `text_2` |
+| `text_4` on `active` | 5.04 | **4.15** | 4.5 | Selected rows and tabs use `text_1` |
+| `#ff3b30` text on `bg` | 5.92 | **3.26** | 4.5 | Light mode uses `error_text` = `text_1` for copy |
+| `#ff3b30` text on `surface_2` | 5.32 | **3.40** | 4.5 | Same |
+| `btn_text` `#ffffff` on `#ff3b30` | **3.55** | **3.55** | 4.5 | Danger is never a filled button |
+| `border_in` on `bg` (input edge) | **1.46** | **1.55** | 3 | Kept for fidelity. The input is still identifiable by its recessed ground, its label and its placeholder, and focus is unmistakable (`text_1` border, ≥ 9.96:1) |
+| `border_in` on `surface_2` | **1.32** | **1.62** | 3 | Same: secondary buttons also carry their label at ≥ 4.5:1 |
+| `border_sub` / `border_main` (dividers, card edges) | 1.13 / 1.21 | 1.21 / 1.35 | (decorative) | Decorative separation only, never the sole indicator of a control |
+| `text_6` (placeholder, disabled) | 2.13–2.37 | 2.03–2.21 | exempt | Placeholders and disabled text are exempt under 1.4.3 |
+
+Also of note for the shared repo: Apple's own dark-mode system red is
+`#ff453a`, and `#ff3b30` is its light-mode value. The system uses `#ff3b30` in
+both themes.
 
 Re-verify after any palette change:
 
@@ -239,135 +252,222 @@ def ratio(a, b):
 
 ## 5. Typography
 
-The UI uses each platform's native face, so Quarry feels at home everywhere.
-Extracted text uses a monospace, so columns, receipts and tables keep their
-alignment.
+The SF Pro stack, as in LTB, with native equivalents elsewhere. Weights are 400,
+500, 600 and 700 only. Text is rendered with greyscale antialiasing
+(`PreferAntialias | NoSubpixelAntialias`), which is Qt's equivalent of
+`-webkit-font-smoothing: antialiased`.
 
 | | macOS | Windows | Linux |
 |---|---|---|---|
-| UI | SF Pro (`.AppleSystemUIFont`) | Segoe UI Variable → Segoe UI | Inter → Noto Sans → Cantarell → DejaVu Sans |
-| Mono | SF Mono → Menlo | Cascadia Mono → Consolas | JetBrains Mono → Noto Sans Mono → DejaVu Sans Mono |
+| UI | `.AppleSystemUIFont` (SF Pro, automatic Text/Display optical sizes) → SF Pro Text → Helvetica Neue | Segoe UI Variable → Segoe UI | Helvetica Neue → Noto Sans → Cantarell → Ubuntu → DejaVu Sans |
+| Mono | SF Mono → Menlo | Cascadia Mono → Consolas | Noto Sans Mono → DejaVu Sans Mono → Liberation Mono |
 
-`apply_theme()` picks the first family that is installed (via QFontDatabase)
-and passes it into the stylesheet.
+No Google Fonts (Inter, Roboto…). `apply_theme()` picks the first installed
+family and passes it into the stylesheet.
 
-| Token | px | Weight | Use |
-|---|---|---|---|
-| `display` | 26 | 600 | Empty states, onboarding |
-| `heading` | 20 | 600 | Page headings |
-| `title` | 15 | 600 | Card, panel and dialog titles |
-| `body_large` | 14 | 400 | Extracted text (mono) |
-| `body` | 13 | 400 / 500 | Default UI text; buttons at 500 |
-| `small` | 12 | 400 | Tooltips, status bar, table headers (600) |
-| `caption` | 11 | 400 / 600 | Badges, meta, overlines |
+| `textStyle` / token | px (web) | Weight | Tracking | Colour | Use |
+|---|---|---|---|---|---|
+| `headline` | 32 | 700 | −0.04em | `text_1` | Page headline |
+| `display` | 26 (25.6) | 700 | −0.03em | `text_1` | Key output value ("97.4%") |
+| `heading` | 24 | 700 | −0.04em | `text_1` | Dialog / card title (FlipClock "Options") |
+| `title` | 16 | 600 | −0.01em | `text_1` | Small titles, drop-zone line |
+| `value` | 14 (14.4) | 400 | 0 | `text_2` | Result value |
+| `body` | 13 (12.8) | 400 | 0 | `text_4` | Result label, body copy |
+| `caption` | 12 | 400 | 0 | `text_4` | Meta, chips, status bar |
+| `label` (also `overline`) | 11 (11.2) | 500 | +0.12em, UPPERCASE | `text_4` | Section labels, form-row labels, table headers |
+| `mono` | 12 | 400 | 0 | `text_2` | Inline code |
+| button | 14 | 600 primary, 500 others | (−0.01em, see §9) | | |
+| input | 16 | 400 | 0 | `text_1` | Line edits (combos and spin boxes 14, like LTB's select) |
+| extracted text | 14 mono | 400 | 0 | `text_2` | Reading view, line height 1.6 |
 
-Line height is 1.45 for body text and 1.55 for extracted text. Use weight and
-size for emphasis, never colour alone. Overline labels are sentence case and
-not tracked out.
+Qt pixel sizes are integers, so the rem sizes round (11.2 → 11, 12.8 → 13,
+14.4 → 14, 25.6 → 26). Measured with SF Pro at 32 px / 700, "Word Counter" is
+192.8 px wide at −0.04em in Qt and 191 px in LTB's screenshot, so the tracking matches.
 
 ## 6. Spacing, radius, elevation
 
-**Spacing** follows a 4 px scale: `2, 4, 6, 8, 12, 16, 20, 24, 32, 40`
-(`xxs … page`). Controls are 32 px tall (26 px small, 40 px large). The
-sidebar is 232 px wide and the toolbar 44 px tall. Inside cards, use 16 px of
-padding and 12 px gaps between rows.
+**Spacing** is on a 4 / 8 px grid: `xxs 2` (gap between nav rows) · `xs 4` ·
+`sm 8` · `md 12` · `lg 16` · `xl 24` · `xxl 32` · `xxxl 40` · `section 48`.
+Cards have 24 px padding. Panels use 48 px top and 40 px horizontal padding, with a
+400 px content column (560 px when wide). The sidebar is 200 px wide.
 
-**Radius:** `sm 4` (checkboxes, badges, scroll handles) · `md 6` (buttons,
-inputs) · `lg 8` (cards, menus, views) · `xl 12` (dialogs, dropzone) ·
-`pill 999`. Radii stay small: this is cut stone, not pebbles.
+| Control | Height |
+|---|---|
+| Inputs, combos, spin boxes, buttons (default) | 40 |
+| `btnSize=sm` buttons, sidebar search | 32 |
+| `btnSize=lg` buttons (touch size) | 44 |
+| Sidebar rows (`role=nav`) | 36 |
+| Tool buttons (icon-only, ghost) | 32 square (28 sm, 40 lg) |
+| Tabs (pill) | 28 inside a 3 px track |
 
-**Elevation:** almost everything is flat (level 0) and separated by a 1 px
-`border` and a tone step. Qt stylesheets can't draw shadows, so apply them
-with `QGraphicsDropShadowEffect` and `palette.shadow`, and only on things
-that float:
+**Radius:** `sm 6` (chips, kbd, checkboxes) · `tab 8` (tabs, nav rows, menu
+items, small buttons) · `md 10` (inputs, buttons, segmented track, menus,
+wells) · `lg 16` (cards, panels, drop zone) · `xl 16` (command palette).
+Nothing is rounder than 16.
 
-| Level | Blur | Y offset | Alpha × shadow | Use |
-|---|---|---|---|---|
-| 0 | 0 | 0 | 0 | Default |
-| 1 | 8 | 1 | 0.6 | Toasts, dragged card |
-| 2 | 18 | 4 | 0.8 | Menus, popovers |
-| 3 | 32 | 10 | 1.0 | Dialogs |
+**Elevation:** there are no shadows anywhere. Depth comes from luminance steps:
+page (`bg`) → sidebar (`surface_1`) → cards (`surface_2`) → inputs recessed back
+to `bg`. All `ELEVATION` levels have alpha 0, so `apply_shadow()` draws nothing.
+Floating things (menus, popovers, the command palette) are separated by a 1 px
+`border_main` edge and, when modal, the scrim.
 
 ## 7. Motion
 
-Motion explains a change. It never decorates. Respect the OS reduce-motion
-setting by setting durations to 0.
-
-| Token | ms | Easing (`QEasingCurve`) | Use |
+| Token | ms | Easing | Use |
 |---|---|---|---|
-| `instant` | 80 | OutCubic | Hover and press colour changes |
-| `fast` | 140 | OutCubic | Checkmarks, chevrons, toggles |
-| `base` | 200 | InOutCubic | Panel slide, list insert / remove, sidebar collapse |
-| `slow` | 280 | OutCubic in / InCubic out | Dialogs, page transitions |
-| `progress_pulse` | 1400 | Linear | Indeterminate progress sweep |
+| `instant` / `fast` | 150 | OutCubic | Button hover, colour changes |
+| `base` | 200 | OutCubic / InOutCubic | Focus border, tab pill, sidebar collapse |
+| `slow` | 250 | OutCubic in, InCubic out | Dialog and scrim fade (FlipClock) |
+| `shake` | 250, ±5 px (`shake_distance`) | Linear | Error shake, two oscillations |
+| `progress_pulse` | 1200 | Linear | Indeterminate progress slide |
 
-Elements enter with ease-out and leave with ease-in, and leaving is about 20%
-faster than entering. Nothing bounces or overshoots. Animate opacity and
-position, never size of text.
+Nothing is longer than 300 ms. Nothing bounces, springs or overshoots. There
+are no entrance animations: content appears. Respect the OS reduce-motion
+setting by setting durations to 0.
 
 ## 8. Iconography
 
-The set is in `assets/icons/`. Each icon is drawn for Quarry on a 24 px grid
-with a 2 px live-area margin. It uses a 1.75 px stroke with round caps and
-joins and `stroke="currentColor"`. Solid details (dots, the contrast half)
-use `fill="currentColor"`. `icon(name, color, size)` tints them.
+The set in `assets/icons/` is outline only, on a 24 px grid with a 2 px
+margin. Each icon uses a 1.75 px stroke with round caps and joins and
+`stroke="currentColor"`. That sits between LTB's inline icons (2 px at 14 px
+display) and FlipClock's toolbar (1.5 px at 16 px), so the stroke stays
+unchanged. `icon(name, color, size)` tints them.
 
-- **Sizes:** 16 px (inline, buttons) and 18 px (sidebar, toolbar). 24 px is
-  for empty states. Don't scale strokes; ask for the size you need.
-- **Colour:** `text` by default, `text_muted` for inactive navigation,
-  `accent` for the selected nav item, `accent_text` on primary buttons, and
-  status colours only next to status text.
-- **No wands or sparkles.** Image enhancement is the **contrast** glyph
-  (`enhance`).
-- **Document glyphs** share one silhouette with a folded corner, which echoes
-  the mark's chisel cut. File types are told apart by their contents (rows,
-  grid, braces), never by tiny lettering.
+- **Sizes:** 16 px in buttons and nav rows, 20–24 px in empty states and the
+  drop zone.
+- **Colour:** inactive `text_5`, active `text_1` (LTB `iconCls`). On a primary
+  button, use `btn_text`. On a secondary or ghost button, use the label colour
+  (`text_4`, `text_1` on hover). `error` only beside an error or a destructive
+  action.
+- **No wands or sparkles.** Image enhancement is the contrast glyph (`enhance`).
 - Icon-only buttons always get a tooltip and an accessible name.
 
-**Names:** `add`, `check`, `chevron-down`, `chevron-left`,
-`chevron-right`, `chevron-up`, `clock`, `close`, `copy`, `csv`,
-`drag-handle`, `enhance`, `error`, `export`, `eye`, `file`, `fit`,
-`folder`, `globe`, `handwriting`, `history`, `image`, `import`, `info`,
-`json`, `layers`, `library`, `minus`, `moon`, `more`, `pause`, `pdf`,
-`play`, `queue`, `retry`, `rotate`, `scan`, `search`, `settings`,
-`sidebar-toggle`, `stop`, `sun`, `table`, `text`, `text-file`, `trash`,
-`warning`, `xlsx`, `zoom-in`, `zoom-out`.
-**Aliases:** `cancel`→stop, `language`→globe, `pen`→handwriting,
-`start`→play, `delete`→trash, `plus`→add, `contrast`→enhance,
-`excel`/`spreadsheet`→xlsx, `sidebar`→sidebar-toggle, and others listed
+**Names:** `add`, `check`, `chevron-down`, `chevron-left`, `chevron-right`,
+`chevron-up`, `clock`, `close`, `copy`, `csv`, `drag-handle`, `enhance`,
+`error`, `export`, `eye`, `file`, `fit`, `folder`, `globe`, `handwriting`,
+`history`, `image`, `import`, `info`, `json`, `layers`, `library`, `minus`,
+`moon`, `more`, `pause`, `pdf`, `play`, `queue`, `retry`, `rotate`, `scan`,
+`search`, `settings`, `sidebar-toggle`, `stop`, `sun`, `table`, `text`,
+`text-file`, `trash`, `warning`, `xlsx`, `zoom-in`, `zoom-out`. Aliases are listed
 in `icons.ALIASES`.
 
-![Icon set](brand/icons.png)
-
-## 9. Using the theme in code
+## 9. Qt mapping: which hook implements which component
 
 ```python
 from quarry.ui.theme import apply_theme, icon, restyle
 
-apply_theme(app, "system")                 # "light" | "dark" | "system"; optional scale=1.0
+apply_theme(app, "system")                 # "dark" (default) | "light" | "system"
 btn.setProperty("variant", "primary")      # before first show, or:
 restyle(dropzone, active=True)             # set dynamic properties + re-polish
-btn.setIcon(icon("import", color=LIGHT.accent_text, size=16))
 ```
 
-The stylesheet responds to these dynamic properties:
-
-| Widget | Property = values |
-|---|---|
-| QPushButton | `variant` = primary · secondary (default) · ghost · danger; `btnSize` = sm · lg (32 px default, 26 sm, 40 lg); `iconOnly` = true (square); `role` = nav (checkable sidebar item, 36 px) |
-| QToolButton | ghost by default; `variant` = primary · secondary · danger; `btnSize` = sm · lg (28 px square default, 26 sm, 40 lg); `role` = nav |
-| QFrame / QWidget | `role` = card · dropzone · sidebar · inspector · toolbar · statusbar · panel · canvas · divider. A card also takes `interactive` = true and `selected` = true; a dropzone takes `active` = true. A plain QWidget needs `WA_StyledBackground`. |
-| QLabel | `textStyle` = display · heading · title · body · muted · caption · overline · mono; `tone` = accent · success · warning · danger · info · muted; `role` = badge (combine with `tone`) · kbd |
-| QLineEdit | `role` = search; `invalid` = true |
-| QTextEdit / QPlainTextEdit | `role` = extracted (mono reading view) · code; `invalid` = true |
-| QProgressBar | 6 px bar by default; `tone` = success · warning · danger; `barSize` = lg (18 px with text) |
-| QTabBar / QTabWidget | underline tabs by default; `variant` = segmented |
-| QListView / QListWidget | `role` = nav |
+| System component (LTB / FlipClock) | Qt hook | Looks like |
+|---|---|---|
+| Primary button (`s.button`, FlipClock "Save") | `QPushButton[variant=primary]` | `btn_bg` fill, `btn_text` 14/600, radius 10, 40 px; hover `btn_hover`, press `btn_pressed`; focus = 2 px `text_1` ring, 2 px gap (6 px double border) |
+| Ghost-bordered button (`s.ghostBtn`, FlipClock "Cancel") | `QPushButton` (default) = `[variant=secondary]` | transparent, 1 px `border_in`, `text_4` 14/500; hover: border and label `text_1`; `:checked` = `ghostBtnActive` (`active` fill, `text_1` border) |
+| Toolbar toggle (FlipClock bar / sidebar toggle) | `QPushButton[variant=ghost]`, `QToolButton` | no border, `text_4`; hover `hover` + `text_1`; checked `active` |
+| Destructive action | `[variant=danger]` | transparent, 1 px `error` border, `text_1` label; hover `hover` |
+| Button sizes | `btnSize=sm` / `lg`, `iconOnly=true` | 32 / 44 px; sm uses 13 px text, radius 8; icon-only is square |
+| Input (`s.input`) | `QLineEdit`, `QTextEdit`, `QPlainTextEdit` | `bg` (recessed), 1 px `border_in`, radius 10, 16 px text, 40 px; focus border `text_1`, no glow; `invalid=true` border `error` |
+| Select (`s.select`) | `QComboBox`, `QAbstractSpinBox` | same as input at 14 px; popup `surface_1`, rows radius 8, selected `active` |
+| Output area (`s.outputArea`) | `QTextEdit[role=extracted]` / `[role=code]` | `bg`, 1 px `border_sub`, radius 10, mono 14 / 12, `text_2` |
+| Sidebar search with ⌘K pill | `QLineEdit[role=search]` + `QLabel[role=kbd]` | 32 px, 13 px text, radius 8; kbd: 11 px, 1 px `border_in`, radius 5, `text_4` |
+| Card (`s.card`, `s.result`) | `role=card`, `role=panel`, `QGroupBox` | `surface_2`, 1 px `border_sub`, radius 16; `interactive` hover `border_in`; `selected` = `active` + `text_1` border |
+| Divider (`s.divider`) | `QFrame[role=divider]` | 1 px `border_sub` |
+| Sidebar | `role=sidebar` | `surface_1`, 1 px `border_main` right edge |
+| Sidebar row | `QPushButton[role=nav]`, `QListView[role=nav]` | 36 px, radius 8, 13 px `text_4`; hover `hover` + `text_2`; checked `active` + `text_1` 500, no accent bar |
+| Inspector / status bar / toolbar | `role=inspector` / `statusbar` / `toolbar` | `surface_1` + left / top edge; toolbar `bg` + bottom edge |
+| Well / canvas | `role=well`, `role=canvas` | `bg`, 1 px `border_sub`, radius 10 |
+| Tab switcher (`TabSwitcher`, FlipClock option toggles) | `QTabBar[variant=segmented]` | track `surface_1` + `border_sub`, radius 10; tabs radius 8, `text_4` → selected `active` + `text_1` |
+| Plain tabs | `QTabBar` | the same pill tabs without the track. There is no underline |
+| Section / row label (`s.label`) | `QLabel[textStyle=label]` (or `overline`) | 11 px 500, `text_4`, uppercase, +0.12em |
+| Page headline (`s.heading`) | `textStyle=headline` | 32 / 700 / −0.04em |
+| Result row (`s.rowLabel` / `s.rowValue` / `s.hlValue`) | `textStyle=body` / `value` / `display` | 13 `text_4` / 14 `text_2` / 26 700 −0.03em |
+| Status words | `QLabel[tone=…]` | `accent` `text_1` 500 · `success` `text_2` · `warning` `text_1` 600 · `info` / `muted` `text_4` · `danger` `error_text` |
+| Chip | `QLabel[role=badge]` (+ `tone`) | 12 px 500, 1 px `border_in`, radius 6, `text_4`; see §10 |
+| Progress (`ProgressBar`) | `QProgressBar` | 6 px, `surface_1` track + `border_sub`, `text_1` fill |
+| Checkbox / radio | `QCheckBox`, `QRadioButton` | 16 px on `bg`, 1 px `text_4` border; checked `btn_bg` with `btn_text` tick |
+| Slider (FlipClock "Size") | `QSlider` | 4 px `border_in` groove, `text_1` fill and 16 px handle |
+| Table | `QTableView`, `QHeaderView` | `surface_2`, hairline rows; headers are uppercase labels |
+| Menu / popover (command palette surface) | `QMenu`, combo popup | `surface_1`, 1 px `border_main`, radius 10, items radius 8, `active` highlight |
+| Tooltip | `QToolTip` | `surface_1`, 1 px `border_in`, `text_2` 12 px |
+| Dialog (FlipClock Options) | `QDialog` | `surface_2` ground; title `textStyle=heading`, rows of `label` + control separated by `divider`; actions right-aligned: Cancel (default) then Save (`primary`) |
+| Focus-visible | `:focus` on every control | 2 px `text_1` ring (inputs: 1 px border turns `text_1`). Give buttons `Qt.TabFocus` so mouse clicks don't leave a ring |
 
 The size hooks are `btnSize` / `barSize`, not `size`: every QWidget already has a
 built-in `size` property, so a `[size="sm"]` selector never matches. Heights are
-outer heights (border + padding included) and don't change when the 2 px focus
-ring or the `invalid` border appears; line edits, combos and spin boxes are 32 px.
+outer heights and don't change when the focus ring or `invalid` border appears.
 
-Focus rings are 2 px. Qt has no `:focus-visible`, so give buttons
-`Qt.TabFocus` so that a mouse click doesn't leave a ring behind.
+### Hooks added in this version
+
+- `textStyle=headline` (32 / 700), `textStyle=label` (uppercase micro-label),
+  `textStyle=value` (result value). `overline` is now the same as `label`.
+- `role=well` (recessed output area) for QFrame / QWidget.
+- Palette tokens `bg, surface_1, surface_2, border_main, border_sub, border_in,
+  hover, active, text_1…text_6, btn_bg, btn_text, error, btn_hover, btn_pressed,
+  error_text`; `TYPOGRAPHY.label/value/button/input/headline/weight_bold`;
+  `SPACING.card_padding/panel_*/tool_button`; `RADIUS.tab`;
+  `MOTION.shake/shake_distance`; `OverlayPalette.selection_fill_alpha`;
+  `tokens.TEXT_STYLES`, `tokens.blend`, `tokens.ERROR_RED`.
+
+### Where Qt can't match the web original
+
+- **Tracking and uppercase.** QSS has no `letter-spacing` or `text-transform`.
+  `apply_theme` installs a `_Typesetter` event filter that applies
+  `TEXT_STYLES` to `QLabel[textStyle]` and `QHeaderView`. Button tracking
+  (−0.01em, 0.14 px) isn't applied. `QGroupBox` titles aren't uppercased,
+  because the font would cascade to the box's children; use a `label` QLabel
+  inside a card instead.
+- **Opacity hover.** Precomputed colours (`btn_hover`, `btn_pressed`) instead
+  of compositing.
+- **Focus-visible / outline-offset.** Qt has no `:focus-visible` and no
+  outlines. The ring is a border, and on the primary button a 6 px double
+  border fakes the 2 px offset.
+- **Transitions.** QSS changes are instant; the 150 / 200 ms colour fades and
+  the tab-pill slide need `QPropertyAnimation` in widget code.
+- **Fractional sizes.** Pixel sizes are integers (see §5).
+- **Tooltip corners.** Tooltip windows aren't translucent, so their corners
+  are square.
+- **Dashed drop-zone border.** Qt draws its own dash pattern, slightly longer
+  than the browser's.
+
+## 10. Quarry-specific extensions
+
+Each extension follows one rule of the system.
+
+| Extension | Rule it follows | Implementation |
+|---|---|---|
+| **OCR overlay** | Monochrome ink; red means "wrong, fix it"; never colour alone | §10.1 |
+| **Progress bars** | LTB `ProgressBar`: 6 px track, `text_1` fill | `QProgressBar`. `tone=success` fills `text_2` (done), `warning` `text_4`, `danger` `error` (failed). `barSize=lg` (18 px) carries its label inside, so its fill is `text_5`, which keeps `text_1` copy at 5.1:1 |
+| **Drop zone** | A drop target is a recessed input: on drag-over it behaves like focus | `role=dropzone`: `bg`, 1 px dashed `border_in`, radius 16; hover border `text_4`; `active=true` gives a solid `text_1` border and `active` fill |
+| **Queue status chips** | Status is a grey level or border weight, never a hue; red only for failure | `role=badge` + `tone`. Done = `success` (`text_2`). Running = `accent` (`active` fill, `text_1`). Queued = `muted` (`text_4`, `border_sub`). Needs review = `warning` (`text_1` border and label). Failed = `danger` (`error` border, `error_text` label) |
+| **Error well / invalid field** | Red border plus legible copy | `invalid=true` gives an `error` border. Copy uses `tone=danger`, which is `text_1` in light |
+
+### 10.1 OCR overlay palette
+
+The overlay is drawn **on the document**, which is nearly always light paper,
+not on the UI ground. So both themes use the same ink: the light-theme greys,
+which read on paper. Confidence is told apart by **stroke style first**, then
+grey level. The page canvas draws the dash patterns.
+
+| Token | Value | Stroke | Meaning | On white |
+|---|---|---|---|---|
+| `conf_high` | `#1d1d1f` (text-1) | solid | ≥ 90 % | 16.8:1 |
+| `conf_medium` | `#6e6e73` (text-4) | dashed 4/3 | 60–90 % | 5.1:1 |
+| `conf_low` | `#ff3b30` (error) | dotted 1/3 | < 60 % | 3.6:1 |
+| `block_title` | `#1d1d1f` | dashed 6/4 (regions) | Heading; also the find-highlight fill | |
+| `block_text`, `block_list` | `#6e6e73` | | Paragraph, list | |
+| `block_table`, `block_handwriting` | `#555555` (text-2) | | Table, handwriting | |
+| `block_figure` | `#8e8e93` (text-5) | | Figure | 3.3:1 |
+| `selected` | `#1d1d1f` | 2 px solid | Selected box | |
+
+Fills reuse the stroke colour at `fill_alpha` = 20/255 (≈ 8 %, enough to see
+the box without greying out the word) and `hover_fill_alpha` = 46/255
+(≈ 18 %). The selection and find highlight is `text_1` at
+`selection_fill_alpha` = 46/255.
+
+**Why low confidence is red.** A word below 60 % is a probable misread that
+the user should check and correct. That is the same "this value is wrong, fix
+it" signal the system reserves `#ff3b30` for (an invalid input), so the red is
+an error signal, not decoration. It is never the only cue: the stroke is
+dotted and the tooltip gives the percentage.

@@ -48,6 +48,12 @@ if [[ $BUNDLE_TESS == 1 ]]; then
   uv run python packaging/macos/bundle_tesseract.py "$APP/Contents/Resources" "${LANG_ARGS[@]}"
 fi
 
+# The spec trims unused Qt frameworks (QML, Quick, Pdf, VirtualKeyboard), but
+# PyInstaller still writes symlinks to them. Dangling links make
+# `codesign --verify --deep --strict` fail, so remove them before signing.
+echo "==> Removing dangling symlinks"
+find "$APP" -type l ! -exec test -e {} \; -print -delete | sed 's/^/    /'
+
 echo "==> Codesign (identity: ${IDENTITY})"
 SIGN_ARGS=(--force --timestamp=none --sign "$IDENTITY")
 if [[ "$IDENTITY" != "-" ]]; then
@@ -60,7 +66,11 @@ if [[ -d "$APP/Contents/Resources/tesseract" ]]; then
     -exec codesign "${SIGN_ARGS[@]}" {} \;
 fi
 codesign "${SIGN_ARGS[@]}" --deep "$APP"
-codesign --verify --deep --strict "$APP" && echo "    signature OK"
+if ! codesign --verify --deep --strict "$APP"; then
+  echo "error: signature verification failed" >&2
+  exit 1
+fi
+echo "    signature OK"
 
 if [[ $MAKE_DMG == 1 ]]; then
   echo "==> DMG"

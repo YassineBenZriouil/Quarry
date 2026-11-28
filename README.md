@@ -13,7 +13,7 @@ Text, tables and data from any image or PDF, on your own machine.
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20(Apple%20silicon%20%26%20Intel)-1F1C18?style=flat-square)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-A3471A?style=flat-square)
 ![Qt 6 / PySide6](https://img.shields.io/badge/UI-PySide6%20(Qt%206)-A3471A?style=flat-square)
-![License: TBD](https://img.shields.io/badge/License-TBD-8F877B?style=flat-square)
+![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-8F877B?style=flat-square)
 
 [Features](#features) ·
 [Install](#install) ·
@@ -584,14 +584,14 @@ its stored text, data and thumbnails. See [ADR 0006](docs/adr/0006-local-first-p
 
 ## License
 
-**License: TBD.** The repository doesn't have a `LICENSE` file yet, so no license is
-granted. Until there is one, all rights are reserved by the authors.
+Quarry is free software, licensed under the **GNU Affero General Public License v3.0 or
+later** (AGPL-3.0-or-later). See [`LICENSE`](LICENSE).
 
-Whatever license is chosen has to take account of **PyMuPDF**, which is AGPL-3.0 (or
-available under a commercial licence from Artifex). Quarry depends on it for PDF support,
-so a distributed build of Quarry, including the installers, is subject to the AGPL as a
-combined work unless a commercial PyMuPDF licence is obtained. The licences of the other
-components are listed in **Settings → About**.
+You can use, study, modify and share it. If you distribute Quarry or a modified version,
+or let people use a modified version over a network, you must make the corresponding
+source available under the same licence. The AGPL was chosen to match **PyMuPDF**
+(AGPL-3.0), which Quarry uses for PDF support. The licences of the other components are
+listed in **Settings → About**.
 
 ## Credits
 

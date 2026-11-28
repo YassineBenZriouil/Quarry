@@ -354,15 +354,20 @@ The stylesheet responds to these dynamic properties:
 
 | Widget | Property = values |
 |---|---|
-| QPushButton | `variant` = primary · secondary (default) · ghost · danger; `size` = sm · lg; `iconOnly` = true; `role` = nav (checkable sidebar item) |
-| QToolButton | ghost by default; `variant` = primary · secondary · danger; `size` = sm · lg; `role` = nav |
+| QPushButton | `variant` = primary · secondary (default) · ghost · danger; `btnSize` = sm · lg (32 px default, 26 sm, 40 lg); `iconOnly` = true (square); `role` = nav (checkable sidebar item, 36 px) |
+| QToolButton | ghost by default; `variant` = primary · secondary · danger; `btnSize` = sm · lg (28 px square default, 26 sm, 40 lg); `role` = nav |
 | QFrame / QWidget | `role` = card · dropzone · sidebar · inspector · toolbar · statusbar · panel · canvas · divider. A card also takes `interactive` = true and `selected` = true; a dropzone takes `active` = true. A plain QWidget needs `WA_StyledBackground`. |
 | QLabel | `textStyle` = display · heading · title · body · muted · caption · overline · mono; `tone` = accent · success · warning · danger · info · muted; `role` = badge (combine with `tone`) · kbd |
 | QLineEdit | `role` = search; `invalid` = true |
 | QTextEdit / QPlainTextEdit | `role` = extracted (mono reading view) · code; `invalid` = true |
-| QProgressBar | 6 px bar by default; `tone` = success · warning · danger; `size` = lg (18 px with text) |
+| QProgressBar | 6 px bar by default; `tone` = success · warning · danger; `barSize` = lg (18 px with text) |
 | QTabBar / QTabWidget | underline tabs by default; `variant` = segmented |
 | QListView / QListWidget | `role` = nav |
+
+The size hooks are `btnSize` / `barSize`, not `size`: every QWidget already has a
+built-in `size` property, so a `[size="sm"]` selector never matches. Heights are
+outer heights (border + padding included) and don't change when the 2 px focus
+ring or the `invalid` border appears; line edits, combos and spin boxes are 32 px.
 
 Focus rings are 2 px. Qt has no `:focus-visible`, so give buttons
 `Qt.TabFocus` so that a mouse click doesn't leave a ring behind.

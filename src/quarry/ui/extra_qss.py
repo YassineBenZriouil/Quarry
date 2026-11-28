@@ -15,28 +15,6 @@ def extra_qss(theme: str, scale: float = 1.0) -> str:
         return f"{round(v * scale)}px"
 
     return f"""
-/* Button heights: the theme's min-height applies to the content box, so buttons came
-   out 44 px; these bring them back to the documented 32 / 26 / 40 px. The theme's
-   size="sm|lg" selectors can't match because QWidget already has a "size" property,
-   so we use btnSize instead. */
-QPushButton {{ min-height: {px(20)}; }}
-QPushButton[btnSize="sm"] {{ min-height: {px(20)}; padding: {px(2)} {px(10)};
-    font-size: {px(TYPOGRAPHY.small)}; }}
-QPushButton[btnSize="sm"]:focus {{ padding: {px(1)} {px(9)}; }}
-QPushButton[btnSize="lg"] {{ min-height: {px(22)}; padding: {px(8)} {px(20)};
-    font-size: {px(TYPOGRAPHY.body_large)}; }}
-QPushButton[btnSize="lg"]:focus {{ padding: {px(7)} {px(19)}; }}
-QPushButton[iconOnly="true"] {{ min-height: {px(20)}; min-width: {px(20)}; }}
-QPushButton[iconOnly="true"][btnSize="sm"] {{ min-height: {px(18)}; min-width: {px(18)};
-    padding: {px(3)}; }}
-QPushButton[iconOnly="true"][btnSize="sm"]:focus {{ padding: {px(2)}; }}
-QPushButton[role="nav"] {{ min-height: {px(26)}; }}
-QProgressBar[barSize="lg"] {{
-    min-height: {px(18)}; max-height: {px(18)}; border-radius: {px(RADIUS.sm)};
-    color: {p.text}; font-size: {px(TYPOGRAPHY.caption)}; font-weight: 600;
-}}
-QProgressBar[barSize="lg"]::chunk {{ border-radius: {px(RADIUS.sm)}; }}
-
 QFrame#QuarryToast {{
     background-color: {p.surface_raised};
     border: 1px solid {p.border};

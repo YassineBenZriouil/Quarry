@@ -83,10 +83,8 @@ def _pick_family(candidates: list[str]) -> str:
 def ui_font(size: int | None = None, scale: float = 1.0) -> QFont:
     """The platform UI font at ``size`` logical px (default: body)."""
     fam = _pick_family(ui_font_families())
-    if fam:
-        font = QFont(fam)
-    else:  # e.g. macOS, where the system face is only reachable this way
-        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
+    # Without a family (e.g. macOS) the system face is only reachable via systemFont().
+    font = QFont(fam) if fam else QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont)
     font.setPixelSize(round((size or TYPOGRAPHY.body) * scale))
     return font
 

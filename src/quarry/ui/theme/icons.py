@@ -84,8 +84,7 @@ def assets_dir() -> Path:
         if (root / "icons").is_dir():
             return root
     raise FileNotFoundError(
-        "Quarry assets not found. Looked in: "
-        + ", ".join(str(p) for p in _candidate_roots())
+        "Quarry assets not found. Looked in: " + ", ".join(str(p) for p in _candidate_roots())
     )
 
 
@@ -181,8 +180,12 @@ def _icon_cached(name: str, color: str, size: int, active: str | None) -> QIcon:
         ic.addPixmap(_render(name, color, size, scale, 1.0), QIcon.Mode.Normal, QIcon.State.Off)
         ic.addPixmap(_render(name, color, size, scale, 0.38), QIcon.Mode.Disabled, QIcon.State.Off)
         if active:
-            ic.addPixmap(_render(name, active, size, scale, 1.0), QIcon.Mode.Active, QIcon.State.Off)
-            ic.addPixmap(_render(name, active, size, scale, 1.0), QIcon.Mode.Selected, QIcon.State.Off)
+            ic.addPixmap(
+                _render(name, active, size, scale, 1.0), QIcon.Mode.Active, QIcon.State.Off
+            )
+            ic.addPixmap(
+                _render(name, active, size, scale, 1.0), QIcon.Mode.Selected, QIcon.State.Off
+            )
     return ic
 
 

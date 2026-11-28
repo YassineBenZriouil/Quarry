@@ -309,6 +309,7 @@ class Spacing:
     control_height: int = 32  # buttons, inputs, combos
     control_height_sm: int = 26
     control_height_lg: int = 40
+    nav_item_height: int = 36  # sidebar / settings nav rows
     sidebar_width: int = 232
     toolbar_height: int = 44
 

@@ -64,8 +64,7 @@ def button(
     if variant:
         b.setProperty("variant", variant)
     if size:
-        # "size" collides with QWidget.size; the extra stylesheet keys off btnSize.
-        b.setProperty("btnSize", size)
+        restyle(b, btnSize=size)  # theme hook; not "size" (QWidget has a built-in size property)
     if not text:
         b.setProperty("iconOnly", "true")
     if icon_name:
@@ -234,7 +233,7 @@ class SmoothProgress(QProgressBar):
         self.setValue(0)
         self.setTextVisible(large)
         if large:
-            self.setProperty("barSize", "lg")  # "size" collides with QWidget.size
+            restyle(self, barSize="lg")
         self._anim: QVariantAnimation | None = None
         self._target = 0.0
 

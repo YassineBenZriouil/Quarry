@@ -16,7 +16,18 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from .qss import STYLE_HOOKS, build_stylesheet
-from .tokens import DARK, DARK_OVERLAY, LIGHT, LIGHT_OVERLAY, MOTION, RADIUS, SPACING, TYPOGRAPHY, Theme, get_theme
+from .tokens import (
+    DARK,
+    DARK_OVERLAY,
+    LIGHT,
+    LIGHT_OVERLAY,
+    MOTION,
+    RADIUS,
+    SPACING,
+    TYPOGRAPHY,
+    Theme,
+    get_theme,
+)
 
 __all__ = [
     "build_stylesheet",
@@ -43,6 +54,8 @@ __all__ = [
     "pixmap",
     "icon_names",
     "assets_dir",
+    "brand_dir",
+    "build_palette",
 ]
 
 _LAZY = {

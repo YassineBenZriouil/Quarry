@@ -54,12 +54,18 @@ def is_frozen() -> bool:
 
 def _is_executable(path: str) -> bool:
     """Indirection so tests can fake the filesystem."""
-    p = Path(path)
-    return p.is_file() and (IS_WINDOWS or os.access(p, os.X_OK))
+    try:
+        p = Path(path)
+        return p.is_file() and (IS_WINDOWS or os.access(p, os.X_OK))
+    except (OSError, ValueError):  # EPERM under sandboxing (Python 3.12), bad names
+        return False
 
 
 def _is_dir(path: str) -> bool:
-    return Path(path).is_dir()
+    try:
+        return Path(path).is_dir()
+    except (OSError, ValueError):
+        return False
 
 
 def _tesseract_exe() -> str:

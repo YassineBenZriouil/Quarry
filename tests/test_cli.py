@@ -58,7 +58,7 @@ def test_classic_default_matches_main_py(
     assert f"Wrote {dest}" in out
     text = dest.read_text(encoding="utf-8")
     body = "hello world@example.com"
-    assert text == f"--- a.jpg ---\n{body}\n\n--- b.png ---\n{body}\n\n"
+    assert text == f"--- a.jpg ---\n{body}\n\n\n--- b.png ---\n{body}\n\n\n"
     with Library() as lib:  # saved to the library by default
         assert lib.stats().documents == 2
 

@@ -94,12 +94,26 @@ def test_classic_txt_is_byte_exact(tmp_path):
                                   pages=[Page(0, 10, 10, blocks=[Block("x")])]))  # fmt: skip
     expected = (
         "--- Screenshot 2025-02-11 171353.png ---\n" + LEGACY_TEXT + "\n\n"
-        "--- second é.jpg ---\nx\n\n"
+        "--- second é.jpg ---\nx\n\n\n"  # Tesseract's trailing newline, then "\n\n"
     ).encode()
     paths = write_many([a, b], ExportTarget(ExportFormat.TXT, tmp_path, {"preset": "classic"}))
     assert paths == [tmp_path / "extracted_text.txt"]
     assert paths[0].read_bytes() == expected
     assert classic_text([a, b]).encode() == expected
+
+
+def test_classic_matches_the_legacy_sample_file(tmp_path):
+    sample = Path(__file__).resolve().parents[1] / "legacy" / "extracted_text.sample.txt"
+    if not sample.is_file():
+        pytest.skip("legacy sample not present")
+    raw = sample.read_bytes().decode("utf-8")
+    header, rest = raw.split("\n", 1)
+    name = header.removeprefix("--- ").removesuffix(" ---")
+    text = rest.removesuffix("\n\n")  # what image_to_string returned (ends with "\n")
+    assert text.endswith("\n")
+    blocks = [Block(t) for t in text.rstrip("\n").split("\n\n")]
+    r = ExtractionResult(Document(name, DocumentKind.IMAGE, pages=[Page(0, 10, 10, blocks=blocks)]))
+    assert classic_text([r]).encode("utf-8") == sample.read_bytes()
 
 
 def test_plain_txt_page_separators(tmp_path):

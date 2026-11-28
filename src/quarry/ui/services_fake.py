@@ -66,11 +66,11 @@ from quarry.ui.services import (
     _base_diagnostics,
     _discover_fallback,
     classic_text,
+    core_formats,
     document_kind_for,
     is_classic,
     load_qimage,
     render_pdf_page,
-    static_formats,
 )
 
 PAGE_W, PAGE_H = 1240, 1754  # A4 at 150 dpi
@@ -532,7 +532,7 @@ class FakeServices(Services):
 
     # -- export ---------------------------------------------------------------------------------
     def export_formats(self) -> list[FormatInfo]:
-        return static_formats()
+        return core_formats()
 
     def export(self, results: list[ExtractionResult], target: ExportTarget) -> list[Path]:
         out = Path(target.path)

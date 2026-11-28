@@ -186,9 +186,9 @@ exe_gui = EXE(  # noqa: F821
     strip=False,
     upx=False,
     console=False,
-    # macOS: turn the Finder "open document" Apple Event at launch into argv, which
-    # quarry.app.main() already treats as files to enqueue.
-    argv_emulation=IS_MAC,
+    # macOS: off, because quarry.ui.file_open handles QFileOpenEvent directly
+    # (Finder "Open with", Dock drops), both at launch and while running.
+    argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,

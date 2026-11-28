@@ -6,6 +6,7 @@ Contract (architecture §5)::
     write(result_or_results, fmt, path, options=None) -> list[Path]
     write_many(results, target: ExportTarget) -> list[Path]
     available_formats() -> list[FormatInfo]      # for the UI export dialog
+    write_template_rows(rows, path, fmt)         # field-template rows -> csv|xlsx|json
 
 Path semantics for :func:`write`:
 
@@ -35,6 +36,7 @@ from quarry.core.pipeline_types import ExportFormat, ExportTarget
 from ._common import COMMON_OPTIONS, Ctx, OptionSpec, doc_stem, render_name
 from .office_formats import write_csv, write_docx, write_xlsx
 from .pdf_formats import write_searchable_pdf
+from .template_rows import TEMPLATE_ROW_FORMATS, template_columns, write_template_rows
 from .text_formats import classic_text, write_hocr, write_json, write_md, write_txt
 
 __all__ = [
@@ -48,6 +50,9 @@ __all__ = [
     "write",
     "write_many",
     "classic_text",
+    "write_template_rows",
+    "template_columns",
+    "TEMPLATE_ROW_FORMATS",
 ]
 
 FORMATS: tuple[ExportFormat, ...] = tuple(ExportFormat)

@@ -36,6 +36,9 @@ from quarry.ui.views.home import WINDOWS_TESSERACT_URL
 from quarry.ui.widgets.common import Card, button, hbox, label, vbox
 from quarry.ui.widgets.language_picker import LanguagePicker
 
+# Canonical core key (quarry.core.engines.trocr.DOWNLOAD_SETTING) in Settings.extra.
+DOWNLOAD_SETTING = "allow_model_downloads"
+
 if TYPE_CHECKING:
     from quarry.ui.main_window import MainWindow
 
@@ -183,6 +186,20 @@ class SettingsView(View):
         self.tess_status = label("", "caption", wrap=True)
         self.tess_status.setAccessibleName("Tesseract status")
         f.addRow("", self.tess_status)
+        data_row = hbox(spacing=6)
+        self.tessdata = QLineEdit()
+        self.tessdata.setAccessibleName("Tessdata folder")
+        self.tessdata.setPlaceholderText("Tesseract's own folder")
+        self.tessdata.setToolTip("Folder with the *.traineddata language files. Leave empty "
+                                 "to use the one that comes with Tesseract.")
+        self.tessdata.editingFinished.connect(self.apply_tessdata)
+        data_row.addWidget(self.tessdata, 1)
+        data_row.addWidget(button("Browse…", "folder", on_click=self.browse_tessdata,
+                                  accessible="Browse for the tessdata folder"))
+        f.addRow("Tessdata folder", data_row)
+        self.tessdata_status = label("", "caption", wrap=True)
+        self.tessdata_status.setAccessibleName("Tessdata folder status")
+        f.addRow("", self.tessdata_status)
         if platform.IS_MAC:
             hint = "Install with Homebrew: brew install tesseract tesseract-lang"
         elif platform.IS_WINDOWS:
@@ -209,6 +226,7 @@ class SettingsView(View):
     def detect_tesseract(self) -> None:
         self.tess_path.setText("")
         self.state.set("tesseract_cmd", None)
+        self.state.save_now()
         self.win.services.reload_engines()
         self.validate_tesseract()
         self.win.refresh_environment()
@@ -218,6 +236,42 @@ class SettingsView(View):
         path, _ = QFileDialog.getOpenFileName(self, "Locate Tesseract", "", filt)
         if path:
             self.tess_path.setText(str(Path(path)))
+
+    def browse_tessdata(self) -> None:
+        d = QFileDialog.getExistingDirectory(self, "Choose the tessdata folder",
+                                             self.tessdata.text().strip())
+        if d:
+            self.tessdata.setText(str(Path(d)))
+            self.apply_tessdata()
+
+    def apply_tessdata(self) -> None:
+        """Validate the tessdata field and store it as ``Settings.tessdata_dir``."""
+        text = self.tessdata.text().strip()
+        new: str | None = None
+        if text:
+            folder = Path(text).expanduser()
+            n = len(list(folder.glob("*.traineddata"))) if folder.is_dir() else 0
+            if n == 0:
+                self.tessdata_status.setText("No *.traineddata files in this folder. "
+                                             "The setting was not changed.")
+                restyle(self.tessdata_status, tone="danger")
+                restyle(self.tessdata, invalid=True)
+                return
+            new = str(folder)
+            self.tessdata_status.setText(f"{n} language file{'s' if n != 1 else ''} found.")
+            restyle(self.tessdata_status, tone="success")
+        else:
+            self.tessdata_status.setText("")
+        restyle(self.tessdata, invalid=False)
+        if new != self.state.settings.tessdata_dir:
+            self.state.set("tessdata_dir", new)
+            self.state.save_now()  # the engine reads the settings file
+            self.win.services.reload_engines()
+            self.langs.set_available(
+                self.win.services.engine_languages(self.engine.currentData() or "auto")
+                or ["eng"])
+            self.validate_tesseract()
+            self.win.refresh_environment()
 
     def validate_tesseract(self) -> None:
         text = self.tess_path.text().strip()
@@ -232,6 +286,7 @@ class SettingsView(View):
             new = text or None
             if new != self.state.settings.tesseract_cmd:
                 self.state.set("tesseract_cmd", new)
+                self.state.save_now()  # engines read the settings file on next use
                 self.win.services.reload_engines()
                 self.win.refresh_environment()
         else:
@@ -358,7 +413,7 @@ class SettingsView(View):
                     "uploaded. There is no telemetry and no update check.", "body", wrap=True))
         self.downloads = QCheckBox("Allow downloading OCR models when I ask for them")
         self.downloads.setToolTip("Off by default. Quarry never downloads anything on its own.")
-        self.downloads.toggled.connect(lambda on: self.state.set_ui("allow_model_downloads", on))
+        self.downloads.toggled.connect(lambda on: self.state.set_core_extra(DOWNLOAD_SETTING, on))
         c.add(self.downloads)
         c.add(label(f"Models folder: {core_settings.models_dir()}", "caption", wrap=True,
                     selectable=True))
@@ -445,6 +500,7 @@ class SettingsView(View):
         self.tess_path.blockSignals(True)
         self.tess_path.setText(s.tesseract_cmd or "")
         self.tess_path.blockSignals(False)
+        self.tessdata.setText(s.tessdata_dir or "")
         self.validate_tesseract()
         self.parallel.blockSignals(True)
         self.parallel.setValue(int(self.state.ui("parallel_jobs") or 1))
@@ -454,7 +510,7 @@ class SettingsView(View):
         self.dpi.blockSignals(False)
         self.cache.setChecked(bool(self.state.ui("cache_enabled")))
         self.save_lib.setChecked(bool(s.save_to_library))
-        self.downloads.setChecked(bool(self.state.ui("allow_model_downloads")))
+        self.downloads.setChecked(bool(self.state.core_extra(DOWNLOAD_SETTING, False)))
         self._paint_lockup()
 
     def on_shown(self) -> None:

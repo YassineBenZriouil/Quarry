@@ -27,7 +27,6 @@ UI_DEFAULTS: dict[str, Any] = {
     "reduce_motion": False,
     "parallel_jobs": 1,
     "cache_enabled": True,
-    "allow_model_downloads": False,
     "sidebar_collapsed": False,
     "library_view": "grid",
     "library_sort": "newest",
@@ -35,6 +34,7 @@ UI_DEFAULTS: dict[str, Any] = {
     "merge_exports": False,
     "open_after_export": True,
     "export_formats": ["txt"],
+    "export_options": {},  # {format id: {option key: last-used value}}
     "overlay_visible": True,
     "splitters": {},
     "active_preset": "quick",
@@ -81,6 +81,27 @@ class AppState(QObject):
         if store.get(key) == value:
             return
         store[key] = value
+        self.schedule_save()
+        self.settingChanged.emit(key)
+
+    # Settings.extra keys the *core* reads (canonical location: top level of extra).
+    def core_extra(self, key: str, default: Any = None) -> Any:
+        """A core-owned ``Settings.extra`` key (e.g. ``allow_model_downloads``, read by
+        the TrOCR engine). Falls back to a legacy copy under ``extra["ui"]``."""
+        if key in self.settings.extra:
+            return self.settings.extra[key]
+        store = self.settings.extra.get("ui")
+        if isinstance(store, dict) and key in store:
+            return store[key]
+        return default
+
+    def set_core_extra(self, key: str, value: Any) -> None:
+        store = self.settings.extra.get("ui")
+        if isinstance(store, dict):
+            store.pop(key, None)  # drop the legacy UI-only copy
+        if self.settings.extra.get(key) == value:
+            return
+        self.settings.extra[key] = value
         self.schedule_save()
         self.settingChanged.emit(key)
 

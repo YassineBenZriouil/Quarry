@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from quarry.core.corrections import corrected_blocks, corrections
 from quarry.core.layout.render import layout_items
 from quarry.core.models import Block, BlockKind, ExtractionResult, Table
 
@@ -38,9 +39,17 @@ def _entity_rows(results: list[ExtractionResult]) -> list[list[Any]]:
 
 
 def _text_rows(results: list[ExtractionResult]) -> list[list[Any]]:
+    """One row per text line. A page the user corrected yields its corrected lines
+    (paragraph = block, no confidence) instead of the recognized ones."""
     rows = []
     for r in results:
+        fixed = corrections(r.document)
         for p in r.document.pages:
+            if p.index in fixed:
+                for bi, para in enumerate(corrected_blocks(fixed[p.index]), 1):
+                    for li, text in enumerate(para, 1):
+                        rows.append([r.document.name, p.index + 1, bi, li, text, None])
+                continue
             for bi, b in enumerate(p.blocks, 1):
                 lines = b.lines or []
                 if not lines and b.text:
@@ -290,7 +299,13 @@ def _docx_block(doc: Any, b: Block, reflow: bool) -> None:
             if ln.strip():
                 doc.add_paragraph(ln.strip().lstrip("-*• ").strip(), style="List Bullet")
         return
-    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    _docx_lines(doc, [ln.strip() for ln in text.splitlines() if ln.strip()], reflow)
+
+
+def _docx_lines(doc: Any, lines: list[str], reflow: bool) -> None:
+    lines = [ln for ln in lines if ln]
+    if not lines:
+        return
     para = doc.add_paragraph()
     if reflow:
         joined = ""
@@ -326,11 +341,16 @@ def write_docx(results: list[ExtractionResult], path: Path, ctx: Ctx) -> list[Pa
             engines = ", ".join(sorted({p.engine for p in doc.pages if p.engine}))
             meta = f"{doc.page_count} page(s)" + (f" · engine: {engines}" if engines else "")
             d.add_paragraph().add_run(meta).italic = True
+        fixed = corrections(doc)
         for pi, p in enumerate(doc.pages):
             if pi and opts.get("page_breaks", True):
                 d.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
             if doc.page_count > 1:
                 d.add_heading(f"Page {p.index + 1}", level=2)
+            if p.index in fixed:  # user-corrected text replaces the recognized layout
+                for para in corrected_blocks(fixed[p.index]):
+                    _docx_lines(d, [clean_xml_text(ln).strip() for ln in para], reflow)
+                continue
             for it in layout_items(p):
                 if isinstance(it, Table):
                     _docx_table(d, it)

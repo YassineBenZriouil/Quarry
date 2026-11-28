@@ -43,6 +43,7 @@ from typing import Any, TextIO
 from quarry import __version__
 from quarry.core import platform as qplatform
 from quarry.core import settings as qsettings
+from quarry.core.corrections import classic_text, document_text
 from quarry.core.pipeline_types import (
     CancelToken,
     EnhanceOptions,
@@ -224,7 +225,9 @@ def cmd_extract(args: argparse.Namespace) -> int:
     from quarry.core.engines.base import OcrOptions, PageLayout
 
     s = qsettings.load()
-    raw_formats: list[str] = args.format or [CLASSIC]
+    template = _load_template(args.template) if args.template else None
+    # With --template and no -f, only the fields file is written (no classic txt).
+    raw_formats: list[str] = args.format or ([] if template is not None else [CLASSIC])
     classic = CLASSIC in raw_formats
     formats = [ExportFormat(f) for f in dict.fromkeys(raw_formats) if f != CLASSIC]
     try:
@@ -290,7 +293,9 @@ def cmd_extract(args: argparse.Namespace) -> int:
 
     written = list(outcome.exported)
     if classic:
-        texts: dict[str, str | None] = {r.document.source_path: r.text for r in outcome.results}
+        texts: dict[str, str | None] = {
+            r.document.source_path: classic_text(r.document) for r in outcome.results
+        }
         for f in outcome.failures:
             texts.setdefault(f.path, None)
         order = list(outcome.files) + [
@@ -300,6 +305,14 @@ def cmd_extract(args: argparse.Namespace) -> int:
             written.append(write_classic(order, texts, _classic_dest(args.output)))
         except OSError as exc:
             outcome.export_errors.append(f"classic txt failed: {exc}")
+
+    fields_rows: list[dict[str, Any]] = []
+    if template is not None:
+        try:
+            path, fields_rows = _write_fields(template, outcome.results, args)
+            written.append(path)
+        except (OSError, ValueError) as exc:
+            outcome.export_errors.append(f"template fields export failed: {exc}")
 
     if args.json_progress:
         print(
@@ -317,6 +330,7 @@ def cmd_extract(args: argparse.Namespace) -> int:
                     "export_errors": outcome.export_errors,
                     "doc_ids": outcome.doc_ids,
                     "elapsed_ms": round(outcome.elapsed_ms, 1),
+                    **({"fields": fields_rows} if template is not None else {}),
                 },
                 ensure_ascii=False,
             ),
@@ -338,6 +352,50 @@ def cmd_extract(args: argparse.Namespace) -> int:
                 file=_out(),
             )
     return EXIT_FAILED if outcome.failures or outcome.export_errors else EXIT_OK
+
+
+def _load_template(path_str: str) -> Any:
+    from quarry.core.extract import TemplateError, load_template
+
+    try:
+        return load_template(Path(path_str))
+    except FileNotFoundError as exc:
+        raise _Usage(f"template not found: {path_str}") from exc
+    except (TemplateError, ValueError, OSError) as exc:
+        raise _Usage(f"invalid template {path_str}: {exc}") from exc
+
+
+def _fields_dest(args: argparse.Namespace) -> Path:
+    """``--fields-out`` as given, else ``fields.<fmt>`` in the -o directory (or next to
+    the -o file, or the current directory)."""
+    fmt = args.fields_format
+    if args.fields_out:
+        dest = Path(args.fields_out)
+        if dest.suffix or not fmt:
+            return dest
+        return dest / f"fields.{fmt}"
+    out = Path(args.output) if args.output else Path.cwd()
+    if out.suffix and not out.is_dir():
+        out = out.parent
+    return out / f"fields.{fmt or 'csv'}"
+
+
+def _write_fields(
+    template: Any, results: list[Any], args: argparse.Namespace
+) -> tuple[Path, list[dict[str, Any]]]:
+    from quarry.core.export import write_template_rows
+    from quarry.core.extract import apply_template_batch
+
+    rows = apply_template_batch(results, template)
+    dest = _fields_dest(args)
+    path = write_template_rows(
+        rows,
+        dest,
+        args.fields_format if not dest.suffix else None,
+        fields=[f.name for f in template.fields],
+        template_name=template.name,
+    )
+    return path, rows
 
 
 # =========================================================================== search/library
@@ -413,7 +471,7 @@ def cmd_library(args: argparse.Namespace) -> int:
             if args.json:
                 _print_json(res.to_dict())
             elif args.text:
-                print(res.text, file=_out())
+                print(document_text(res.document), file=_out())
             else:
                 s = lib.summary(doc_id)
                 print(f"id:       {doc_id}", file=_out())
@@ -428,7 +486,7 @@ def cmd_library(args: argparse.Namespace) -> int:
                 for e in res.entities[:20]:
                     print(f"  {e.kind.value:<9} {e.normalized or e.value}", file=_out())
                 print("", file=_out())
-                print(res.text, file=_out())
+                print(document_text(res.document), file=_out())
             return EXIT_OK
         if action == "delete":
             code = EXIT_OK
@@ -601,7 +659,6 @@ def doctor_info(db: Path | None = None) -> dict[str, Any]:
         "pymupdf": _pkg_version("pymupdf", "PyMuPDF"),
         "onnxruntime": _pkg_version("onnxruntime"),
         "rapidocr-onnxruntime": _pkg_version("rapidocr-onnxruntime", "rapidocr_onnxruntime"),
-        "pytesseract": _pkg_version("pytesseract"),
         "pillow": _pkg_version("pillow", "Pillow"),
         "PySide6": _pkg_version("PySide6"),
         "openpyxl": _pkg_version("openpyxl"),
@@ -736,6 +793,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     x.add_argument(
         "--json-progress", action="store_true", help="machine-readable JSON lines on stdout"
+    )
+    x.add_argument(
+        "--template",
+        metavar="FILE",
+        help="field template (JSON): write one row of extracted fields per document; "
+        "without -f only the fields file is written",
+    )
+    x.add_argument(
+        "--fields-out",
+        metavar="PATH",
+        help="fields file (format from its suffix), default: <output dir>/fields.csv",
+    )
+    x.add_argument(
+        "--fields-format",
+        choices=["csv", "xlsx", "json"],
+        help="fields file format when --fields-out has no suffix (default csv)",
     )
     x.add_argument("-q", "--quiet", action="store_true", help="only print errors")
     x.set_defaults(func=cmd_extract)

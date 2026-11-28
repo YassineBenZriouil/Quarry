@@ -152,7 +152,7 @@ def install_instructions(languages: Iterable[str] | None = None) -> str:
     common = (
         f"Alternatively download {files} from https://github.com/tesseract-ocr/tessdata_fast "
         "(or tessdata_best for higher accuracy) into Tesseract's tessdata folder, or point "
-        "Settings > Tessdata folder at a folder containing them."
+        "Settings > OCR defaults > Tessdata folder at a folder containing them."
     )
     if platform.IS_WINDOWS:
         return (

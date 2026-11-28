@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from quarry import __version__ as _QUARRY_VERSION
+from quarry.core.corrections import classic_text as _classic
+from quarry.core.corrections import corrections, document_text
 from quarry.core.layout.render import table_to_markdown, to_markdown_layout, to_text_layout
 from quarry.core.models import SCHEMA_VERSION, BBox, Document, ExtractionResult, Page
 
@@ -29,12 +31,19 @@ __all__ = [
 
 
 def classic_text(results: list[ExtractionResult]) -> str:
-    """The original app's ``extracted_text.txt`` format, byte for byte.
+    """The original app's ``extracted_text.txt`` format.
 
-    ``Main.py`` wrote ``f"--- {filename} ---\\n{text}\\n\\n"`` for each image, where
-    ``filename`` is the base name of the input. ``text`` here is ``Document.text``.
+    ``Main.py`` wrote ``f"--- {filename} ---\n{text}\n\n"`` for each image, where
+    ``filename`` is the base name of the input and ``text`` the raw
+    ``pytesseract.image_to_string`` output, which ends with a newline. Quarry writes the
+    same bytes around the text: ``text`` is the page text (user corrections applied)
+    terminated by ``\n``, pages of a multi-page input separated by ``\f``. The framing
+    is byte-exact; the recognized text itself can differ from the old app wherever
+    Quarry's preprocessing, engine settings or reading order produce different OCR.
+    Files appear in the order given (the CLI/UI sort them naturally; ``Main.py`` used
+    ``os.listdir`` order).
     """
-    return "".join(f"--- {r.document.name} ---\n{r.document.text}\n\n" for r in results)
+    return "".join(f"--- {r.document.name} ---\n{_classic(r.document)}\n\n" for r in results)
 
 
 def _page_sep(mode: str, n: int) -> str:
@@ -52,7 +61,11 @@ def _doc_text(doc: Document, options: dict[str, Any]) -> str:
     for i, p in enumerate(doc.pages):
         if i:
             parts.append(_page_sep(mode, i + 1))
-        parts.append(to_text_layout(p) if layout else p.text)
+        fixed = corrections(doc).get(p.index)
+        if fixed is not None:
+            parts.append(fixed)  # a corrected page has no layout to reproduce
+        else:
+            parts.append(to_text_layout(p) if layout else p.text)
     return "".join(parts)
 
 
@@ -104,7 +117,11 @@ def render_markdown(results: list[ExtractionResult], options: dict[str, Any]) ->
         for p in doc.pages:
             if headings:
                 out.append(f"## Page {p.index + 1}")
-            body = to_markdown_layout(p) if options.get("layout", True) else p.text
+            fixed = corrections(doc).get(p.index)
+            if fixed is not None:
+                body = fixed
+            else:
+                body = to_markdown_layout(p) if options.get("layout", True) else p.text
             if not options.get("layout", True) and p.tables:
                 body += "\n\n" + "\n\n".join(table_to_markdown(t) for t in p.tables)
             if body.strip():
@@ -137,9 +154,26 @@ def _strip_words(d: dict[str, Any]) -> dict[str, Any]:
     return d
 
 
+def _add_corrections(r: ExtractionResult, d: dict[str, Any]) -> dict[str, Any]:
+    """Keep the recognized structure and add the effective (corrected) text next to it:
+    ``corrected_text`` on every corrected page, plus ``text`` (effective full text) and
+    ``corrected`` at the result level. ``from_dict`` ignores the extra keys."""
+    fixed = corrections(r.document)
+    for page in d["document"]["pages"]:
+        if int(page["index"]) in fixed:
+            page["corrected_text"] = fixed[int(page["index"])]
+    d["corrected"] = bool(fixed)
+    d["text"] = document_text(r.document)
+    return d
+
+
 def render_json(results: list[ExtractionResult], options: dict[str, Any], merged: bool) -> str:
-    """``ExtractionResult.to_dict()`` (or ``{"schema_version", "results": [...]}`` merged)."""
-    dicts = [r.to_dict() for r in results]
+    """``ExtractionResult.to_dict()`` (or ``{"schema_version", "results": [...]}`` merged).
+
+    Each result also carries ``text`` (effective text, user corrections applied) and
+    ``corrected``; corrected pages get ``corrected_text`` next to the recognized blocks.
+    """
+    dicts = [_add_corrections(r, r.to_dict()) for r in results]
     if not options.get("include_words", True):
         dicts = [_strip_words(d) for d in dicts]
     payload: Any = (

@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
 )
 
 from quarry.core.models import Entity, ExtractionResult, Page, Table
+from quarry.core.pipeline_types import JobSpec
 from quarry.ui.app_state import color
 from quarry.ui.views.base import View
 from quarry.ui.widgets.common import (
@@ -291,7 +292,7 @@ class ViewerView(View):
         self.rerun_btn = button("Re-run", "retry", accessible="Re-run with different settings",
                                 tooltip="Re-run with different settings")
         menu = QMenu(self.rerun_btn)
-        menu.addAction("With the current job settings", lambda: self.rerun(edit=False))
+        menu.addAction("With the same settings", lambda: self.rerun(edit=False))
         menu.addAction("Change settings first…", lambda: self.rerun(edit=True))
         self.rerun_btn.setMenu(menu)
         self.export_btn = button("Export…", "export", variant="primary",
@@ -720,14 +721,46 @@ class ViewerView(View):
         if not path.exists() and not self.win.services.is_fake:
             self.win.toast(f"The original file is gone: {path}", "danger")
             return
+        source = self.source_spec()
+        if self.edited:
+            self.win.toast("Re-running replaces your text corrections for this document "
+                           "once the new result is saved.", "warning", timeout_ms=4000)
         if edit:
             self.win.home.clear_staged()
+            if source is not None:
+                self.win.home.inspector.apply_spec(source)
             self.win.home.stage([path])
             self.win.navigate("home")
             self.win.home.inspector.setFocus()
-        else:
+            return
+        if source is not None:
+            spec = source
+            merged = [e for e in spec.exports if e.options.get("single_file")]
+            spec.exports = [e for e in spec.exports if not e.options.get("single_file")]
+        else:  # not produced in this session or recorded in History: use the Import panel
             spec, merged = self.win.home.inspector.build()
-            self.win.start_job([path], spec, merged, None)
+        self.win.start_job([path], spec, merged, None)
+
+    def source_spec(self) -> JobSpec | None:
+        """The settings that produced the open document (inputs cleared): its queue item
+        in this session, else the newest History record that processed the file."""
+        r = self.result
+        if r is None:
+            return None
+        src = r.document.source_path
+        items = list(getattr(self.win.queue, "items", []) or [])
+        for it in reversed(items):
+            if it.result is r or (it.result is not None
+                                  and it.result.document.source_path == src):
+                return JobSpec.from_dict({**it.spec.to_dict(), "inputs": [], "job_id": None})
+        target = Path(src)
+        for rec in getattr(self.win.history, "records", []) or []:
+            if any(Path(f) == target for f in rec.files):
+                try:
+                    return JobSpec.from_dict({**rec.spec, "inputs": [], "job_id": None})
+                except (KeyError, TypeError, ValueError):
+                    return None
+        return None
 
     def focus_target(self) -> QWidget | None:
         return self.canvas

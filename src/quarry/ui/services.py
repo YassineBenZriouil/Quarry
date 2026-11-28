@@ -32,6 +32,7 @@ from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QImage, QImageReader
 
 from quarry.core import platform, settings
+from quarry.core.corrections import classic_text as core_classic_text
 from quarry.core.models import DocumentKind, ExtractionResult
 from quarry.core.pipeline_types import (
     CancelToken,
@@ -159,6 +160,42 @@ def is_classic(target: ExportTarget) -> bool:
     return o.get("preset") == "classic" or o.get("style") == "classic"
 
 
+def core_formats() -> list[FormatInfo]:
+    """Export choices from ``export.available_formats()`` (with their option fields),
+    plus the classic choice; :func:`static_formats` when the export stage is missing."""
+    try:
+        from quarry.core import export
+
+        out: list[FormatInfo] = []
+        for f in export.available_formats():
+            fields = tuple(OptionField(o.key, o.label, o.type, o.default,
+                                       tuple(o.choices), o.help) for o in f.options)
+            out.append(FormatInfo(f.format.value, f.display_name, f.extension,
+                                  f.description, _ICONS.get(f.format.value, "file"),
+                                  f.format, {}, fields))
+            if f.format == ExportFormat.TXT:
+                out.append(classic_format())
+        if out:
+            return out
+    except Exception:  # noqa: BLE001
+        pass
+    return static_formats()
+
+
+def apply_field_template(results: list[ExtractionResult], template_path: Path,
+                         out_path: Path) -> Path:
+    """Run a field template over ``results`` and write one row per document to
+    ``out_path`` (CSV/XLSX/JSON by suffix). Raises ``ValueError`` for a bad template."""
+    from quarry.core.export import write_template_rows
+    from quarry.core.extract import load_template
+    from quarry.core.extract.templates import apply_template_batch
+
+    template = load_template(Path(template_path))
+    rows = apply_template_batch(list(results), template)
+    return write_template_rows(rows, Path(out_path), fields=[f.name for f in template.fields],
+                               template_name=template.name)
+
+
 def static_formats() -> list[FormatInfo]:
     """Fallback export list when ``export.available_formats()`` is missing."""
     return [
@@ -268,6 +305,11 @@ class Services(ABC):
     @abstractmethod
     def export(self, results: list[ExtractionResult], target: ExportTarget) -> list[Path]: ...
 
+    def apply_template(self, results: list[ExtractionResult], template_path: Path,
+                       out_path: Path) -> Path:
+        """Field template over ``results`` -> CSV/XLSX/JSON rows (worker thread)."""
+        return apply_field_template(results, template_path, out_path)
+
     # -- library (GUI thread) ------------------------------------------------------------
     @abstractmethod
     def library_list(self, limit: int = 500, offset: int = 0,
@@ -320,7 +362,8 @@ def classic_text(results: list[ExtractionResult]) -> str:
     """The original Main.py output: ``--- name ---`` header, text, blank line."""
     parts = []
     for r in results:
-        parts.append(f"--- {Path(r.document.source_path).name} ---\n{r.document.text}\n\n")
+        name = Path(r.document.source_path).name
+        parts.append(f"--- {name} ---\n{core_classic_text(r.document)}\n\n")
     return "".join(parts)
 
 
@@ -562,23 +605,7 @@ class RealServices(Services):
 
     # -- export ------------------------------------------------------------------------------
     def export_formats(self) -> list[FormatInfo]:
-        try:
-            from quarry.core import export
-
-            out: list[FormatInfo] = []
-            for f in export.available_formats():
-                fields = tuple(OptionField(o.key, o.label, o.type, o.default,
-                                           tuple(o.choices), o.help) for o in f.options)
-                out.append(FormatInfo(f.format.value, f.display_name, f.extension,
-                                      f.description, _ICONS.get(f.format.value, "file"),
-                                      f.format, {}, fields))
-                if f.format == ExportFormat.TXT:
-                    out.append(classic_format())
-            if out:
-                return out
-        except Exception:  # noqa: BLE001
-            pass
-        return static_formats()
+        return core_formats()
 
     def export(self, results: list[ExtractionResult], target: ExportTarget) -> list[Path]:
         from quarry.core import export

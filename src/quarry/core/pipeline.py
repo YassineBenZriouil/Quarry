@@ -378,6 +378,33 @@ def _layout(
     return blocks, tables
 
 
+def _derule(
+    image: np.ndarray,
+    spec: JobSpec,
+    warnings: list[str],
+    timings: dict[str, float] | None,
+) -> np.ndarray:
+    """Return the image OCR should run on: with table rules painted out when table
+    detection is on (OCR engines misread text boxed by grid lines). Table detection keeps
+    using the original ``image``; coordinates are identical."""
+    if not spec.detect_tables:
+        return image
+    remove_rules = _stage_fn("quarry.core.layout.tables", "remove_rules")
+    if remove_rules is None:
+        return image
+    t0 = time.perf_counter()
+    try:
+        cleaned = remove_rules(image)
+    except Exception as exc:
+        warnings.append(f"rule removal failed, OCR ran with table lines: {exc}")
+        return image
+    finally:
+        _timed(timings, "derule", t0)
+    if cleaned is None or getattr(cleaned, "shape", None) != image.shape:
+        return image
+    return cleaned
+
+
 def process_page(
     page: PageImage,
     spec: JobSpec,
@@ -429,9 +456,24 @@ def process_page(
         eff_dpi = max(1, round(page.dpi / max(cmap.sx, cmap.sy, 1e-6)))
         opts = replace(spec.ocr, dpi=eff_dpi)
 
+        ocr_input = _derule(work, spec, warnings, timings)
         t0 = time.perf_counter()
-        raw_blocks = list(engine.recognize(work, opts))
+        raw_blocks = list(engine.recognize(ocr_input, opts))
         _timed(timings, "ocr", t0)
+
+        if work is not page.image and not any(b.text.strip() for b in raw_blocks):
+            # Enhancement can push a page below the engine's text detection (e.g. a
+            # textured photo background classified as a picture). Retry on the page as
+            # ingested before giving up; its boxes need no coordinate mapping.
+            t0 = time.perf_counter()
+            retry_opts = replace(spec.ocr, dpi=page.dpi)
+            retry = list(engine.recognize(_derule(page.image, spec, warnings, None), retry_opts))
+            _timed(timings, "ocr", t0)
+            if any(b.text.strip() for b in retry):
+                warnings.append("no text found on the enhanced image; OCR used the original")
+                work, raw_blocks, rotation = page.image, retry, 0
+                enh_h, enh_w = int(work.shape[0]), int(work.shape[1])
+                cmap = _CoordMap(page.width, page.height, 0, enh_w, enh_h)
 
         blocks, tables = _layout(work, raw_blocks, enh_w, spec, warnings, timings)
         if not cmap.identity:

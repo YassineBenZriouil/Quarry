@@ -252,17 +252,40 @@ def _rule_masks(image: np.ndarray) -> tuple[np.ndarray, np.ndarray, int, int]:
 
 
 def remove_rules(image: np.ndarray) -> np.ndarray:
-    """Return a copy of ``image`` with table rules (long straight lines) painted white.
+    """Return a copy of ``image`` with table rules painted white.
 
     OCR engines (Tesseract in particular) often fail on text boxed by grid lines; running
     OCR on this cleaned copy while detecting tables on the original fixes that. Output
     has the same shape/dtype as the input; coordinates are unchanged.
+
+    Conservative by design: only lines that form a *grid* are removed — a horizontal
+    rule must cross at least two vertical rules and vice versa. Text strokes (``l``,
+    ``I``, ``1``, dashes, underlines) and lone separator lines never qualify, so a page
+    without a ruled table comes back unchanged.
     """
     import cv2
 
     horiz, vert, _, _ = _rule_masks(image)
-    mask = cv2.dilate(cv2.bitwise_or(horiz, vert), np.ones((3, 3), np.uint8)) > 0
     out = image.copy()
+    if not horiz.any() or not vert.any():
+        return out
+    n_h, lab_h = cv2.connectedComponents(horiz, connectivity=8)
+    n_v, lab_v = cv2.connectedComponents(vert, connectivity=8)
+    cross = (horiz > 0) & (vert > 0)
+    if not cross.any():
+        return out
+    pairs = np.unique(np.stack([lab_h[cross], lab_v[cross]], axis=1), axis=0)
+    pairs = pairs[(pairs[:, 0] > 0) & (pairs[:, 1] > 0)]
+    if pairs.size == 0:
+        return out
+    h_ids, h_counts = np.unique(pairs[:, 0], return_counts=True)
+    v_ids, v_counts = np.unique(pairs[:, 1], return_counts=True)
+    keep_h = h_ids[h_counts >= 2]
+    keep_v = v_ids[v_counts >= 2]
+    if keep_h.size == 0 or keep_v.size == 0:
+        return out
+    mask = np.isin(lab_h, keep_h) | np.isin(lab_v, keep_v)
+    mask = cv2.dilate(mask.astype(np.uint8) * 255, np.ones((3, 3), np.uint8)) > 0
     out[mask] = 255
     return out
 

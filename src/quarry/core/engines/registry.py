@@ -31,9 +31,9 @@ HANDWRITING_PREFERENCE: list[str] = ["trocr"]
 # Built-in engines, registered lazily. ENGINE AGENT: create the module + class named here.
 # Adding a new engine = create its module and add ONE line below.
 _LAZY: dict[str, str] = {
-    "tesseract": "quarry.core.engines.tesseract:TesseractEngine",  # TODO(engines): implement
-    "rapidocr": "quarry.core.engines.rapidocr:RapidOcrEngine",  # TODO(engines): implement
-    "trocr": "quarry.core.engines.trocr:TrOcrEngine",  # TODO(engines): optional extra
+    "tesseract": "quarry.core.engines.tesseract:TesseractEngine",
+    "rapidocr": "quarry.core.engines.rapidocr:RapidOcrEngine",
+    "trocr": "quarry.core.engines.trocr:TrOcrEngine",  # optional extra
 }
 
 _instances: dict[str, OcrEngine] = {}

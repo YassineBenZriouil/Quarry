@@ -34,6 +34,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from quarry.core.corrections import document_text, page_text
 from quarry.core.library import schema
 from quarry.core.library.types import (
     DocumentSummary,
@@ -336,7 +337,7 @@ class Library:
                     options_key,
                     ",".join(engines),
                     job_id,
-                    len(doc.text),
+                    len(document_text(doc)),
                     float(result.elapsed_ms),
                     json.dumps(payload, ensure_ascii=False),
                 ),
@@ -348,7 +349,7 @@ class Library:
                     (
                         doc_id,
                         page.index,
-                        page.text,
+                        page_text(doc, page),  # user corrections win (FTS + snippets)
                         json.dumps(page.to_dict(), ensure_ascii=False),
                         page.width,
                         page.height,

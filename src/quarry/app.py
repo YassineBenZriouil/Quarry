@@ -68,6 +68,10 @@ def build_window(services: object | None = None, settings_path: Path | None = No
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     app = create_app([a for a in args if a.startswith("-")])
+    from quarry.ui.file_open import install_file_open_filter
+
+    # Buffer macOS "open document" events until the window exists (Dock/Finder opens).
+    opener = install_file_open_filter(app)  # type: ignore[arg-type]
     from quarry.ui.dialogs.crash import install_excepthook, log
 
     install_excepthook()
@@ -76,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     files = [Path(a) for a in args if not a.startswith("-") and Path(a).exists()]
     if files:
         win.add_paths(files)  # type: ignore[attr-defined]
+    opener.set_target(win.add_paths)  # type: ignore[attr-defined]
     win.show()  # type: ignore[attr-defined]
     return int(app.exec())  # type: ignore[attr-defined]
 

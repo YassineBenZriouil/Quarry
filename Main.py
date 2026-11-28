@@ -6,7 +6,9 @@ import pytesseract
 import os
 
 # Set tesseract path (adjust if needed)
-pytesseract.pytesseract.tesseract_cmd = r'C:\Users\yassi\AppData\Local\Programs\Tesseract-OCR\tesseract.exe'
+WINDOWS_TESSERACT = r'C:\Users\yassi\AppData\Local\Programs\Tesseract-OCR\tesseract.exe'
+if os.path.exists(WINDOWS_TESSERACT):
+    pytesseract.pytesseract.tesseract_cmd = WINDOWS_TESSERACT
 
 def extract_text_from_image(image_path):
     img = cv2.imread(image_path)
@@ -35,7 +37,7 @@ def select_files():
     global selected_files, mode
     files = filedialog.askopenfilenames(
         title="Select Image Files", 
-        filetypes=[("Image Files", "*.png;*.jpg;*.jpeg")]
+        filetypes=[("Image Files", ("*.png", "*.jpg", "*.jpeg"))]
     )
     if files:
         selected_files = files

@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    name: macOS .dmg (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-14
+            arch: arm64
+          # Intel build (ADR 0007: separate arm64/x86_64 .dmg, no universal2).
+          - runner: macos-15-intel
+            arch: x86_64
+    env:
+      QT_QPA_PLATFORM: offscreen
+      # Job-level so the step `if:` below can see whether signing secrets exist.
+      MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - name: Install Tesseract (bundled into the .app)
+        run: brew install tesseract
+
+      # Signing placeholder: import a Developer ID cert into a temp keychain and set
+      # CODESIGN_IDENTITY / NOTARIZE_PROFILE. Without secrets the app is ad-hoc signed.
+      - name: Import signing certificate
+        if: env.MACOS_CERT_P12 != ''
+        env:
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          KC=$RUNNER_TEMP/build.keychain
+          security create-keychain -p ci "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p ci "$KC"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci "$KC"
+          security list-keychains -d user -s "$KC"
+          ID=$(security find-identity -v -p codesigning "$KC" | sed -n 's/.*"\(Developer ID Application.*\)"/\1/p' | head -1)
+          echo "CODESIGN_IDENTITY=$ID" >> "$GITHUB_ENV"
+          xcrun notarytool store-credentials quarry-notary --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --keychain "$KC"
+          echo "NOTARIZE_PROFILE=quarry-notary" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: packaging/build_macos.sh
+
+      - name: Smoke test frozen CLI
+        run: |
+          dist/Quarry.app/Contents/MacOS/quarry-cli --version
+          dist/Quarry.app/Contents/MacOS/quarry-cli doctor
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quarry-macos-${{ matrix.arch }}
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv python install 3.12
+      - name: Install Tesseract (UB-Mannheim build, copied into the app) and Inno Setup
+        shell: pwsh
+        run: choco install tesseract innosetup --no-progress -y
+      - name: Build
+        shell: pwsh
+        run: ./packaging/build_windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quarry-windows-x64
+          path: dist/*-setup.exe
+          if-no-files-found: error
+
+  publish:
+    name: GitHub release
+    needs: [macos, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Create release and upload assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la artifacts
+          gh release create "${GITHUB_REF_NAME}" artifacts/* \
+            --repo "${GITHUB_REPOSITORY}" --title "Quarry ${GITHUB_REF_NAME}" --generate-notes

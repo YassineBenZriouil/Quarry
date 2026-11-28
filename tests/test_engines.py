@@ -24,17 +24,6 @@ from quarry.core.engines.languages import (
 )
 from quarry.core.models import BBox, Line, Word
 
-
-def _register_slow_marker() -> None:
-    """Register ``@pytest.mark.slow`` locally (conftest/pyproject are not ours to edit)."""
-    cfg = getattr(pytest.mark, "_config", None)
-    if cfg is not None and "slow" not in str(cfg.getini("markers")):
-        cfg.addinivalue_line("markers", "slow: takes more than a few seconds")
-
-
-_register_slow_marker()
-
-
 HAS_TESSERACT = platform.find_tesseract(use_settings=False) is not None
 needs_tesseract = pytest.mark.skipif(not HAS_TESSERACT, reason="Tesseract not installed")
 

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling>=1.25"]
+requires = ["hatchling>=1.27"]  # 1.27+: PEP 639 license expressions
 build-backend = "hatchling.build"
 
 [project]
@@ -8,10 +8,12 @@ version = "2.0.0"
 description = "Quarry: local-first image & document intelligence (OCR, tables, entities, searchable library)."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
-license = { text = "MIT" }
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
 authors = [{ name = "Quarry contributors" }]
 keywords = ["ocr", "tesseract", "pdf", "document", "tables", "desktop"]
 classifiers = [
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Operating System :: OS Independent",
@@ -25,7 +27,6 @@ classifiers = [
 dependencies = [
     "PySide6>=6.8",
     "pymupdf>=1.24",
-    "pytesseract>=0.3.13",
     "rapidocr-onnxruntime>=1.4",
     "opencv-python>=4.10",
     "numpy>=1.26",
@@ -49,14 +50,27 @@ quarry = "quarry.cli:main"
 quarry-gui = "quarry.app:main"
 
 [dependency-groups]
-dev = ["pytest>=8.3", "pytest-qt>=4.4", "ruff>=0.6"]
+# pytesseract is only used by tests (tests/test_layout.py) as an independent cross-check;
+# the app itself calls the tesseract binary directly (quarry.core.engines.tesseract).
+dev = ["pytest>=8.3", "pytest-qt>=4.4", "ruff>=0.6", "pytesseract>=0.3.13"]
+# PyInstaller builds (packaging/quarry.spec): `uv sync --group build`.
+build = ["pyinstaller>=6.11"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/quarry"]
 
+# Ship the repo-level assets/ inside the wheel as quarry/assets so the
+# `<package>/assets` lookup in quarry.ui.theme.icons works for non-editable installs.
+[tool.hatch.build.targets.wheel.force-include]
+"assets" = "quarry/assets"
+
+[tool.hatch.build.targets.sdist]
+include = ["src/quarry", "assets", "tests", "README.md", "pyproject.toml"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+markers = ["slow: takes more than a few seconds (deselect with -m \"not slow\")"]
 
 [tool.ruff]
 line-length = 100

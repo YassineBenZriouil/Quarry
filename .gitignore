@@ -14,7 +14,9 @@ env/
 # Build / packaging
 build/
 dist/
+# (PyInstaller spec files are committed under packaging/)
 *.spec
+!packaging/*.spec
 *.dmg
 *.msi
 *.AppImage

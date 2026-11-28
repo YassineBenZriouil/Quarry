@@ -1,7 +1,13 @@
-"""PySide6 desktop UI. OWNER: UI agent. The only package (with quarry.app) that imports Qt.
+"""PySide6 desktop UI. The only package (with ``quarry.app``) that imports Qt.
 
-Planned modules: main_window.py, widgets/ (drop zone, page viewer with bbox overlay,
-results panes: text/tables/entities), workers.py (QRunnable wrapper around
-pipeline.run_job emitting ProgressEvent via Qt signals), library_view.py,
-settings_dialog.py, theme.py.
+Module map:
+
+* ``services`` / ``services_fake`` - the single adapter onto quarry.core (+ simulator)
+* ``app_state`` - settings wrapper with change signals, theme switching
+* ``workers`` - QThreadPool job queue and generic background tasks
+* ``history_store`` - persisted job history (JSON in the data dir)
+* ``main_window`` - shell: sidebar, stacked views, menus, status bar, toasts
+* ``views/`` - home (import + job setup), queue, viewer, library, history, settings
+* ``widgets/`` - shared building blocks (drop zone, canvas, toasts, palette, ...)
+* ``dialogs/`` - export dialog, crash dialog
 """

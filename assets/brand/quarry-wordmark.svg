@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="80" viewBox="0 0 232 80" color="#1F1C18">
+  <title>Quarry wordmark</title>
+  <g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round">
+    <circle cx="22" cy="38" r="14.5"/><path d="M36.5 20v52"/>
+    <path d="M52.5 20v18a14.5 14.5 0 0 0 29 0M81.5 20v36"/>
+    <circle cx="112" cy="38" r="14.5"/><path d="M126.5 20v36"/>
+    <path d="M142.5 56V38a14.5 14.5 0 0 1 14.5-14.5h3"/>
+    <path d="M170 56V38a14.5 14.5 0 0 1 14.5-14.5h3"/>
+    <path d="M196 20v18a14.5 14.5 0 0 0 29 0M225 20v42a10 10 0 0 1-10 10h-8"/>
+  </g>
+</svg>

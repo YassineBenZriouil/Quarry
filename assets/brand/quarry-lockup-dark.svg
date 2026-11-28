@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="312" height="80" viewBox="0 0 312 80" color="#ECE8E1">
+  <title>Quarry lockup (on dark)</title>
+  <g transform="translate(0 8)">
+    <path fill="#E08A52" d="M8 6h32.5L56 21.5V22H8z"/>
+    <rect fill="currentColor" x="8" y="27" width="48" height="13" rx="1.5"/>
+    <rect fill="currentColor" x="8" y="45" width="48" height="13" rx="1.5"/>
+  </g>
+  <g transform="translate(76 4)">
+  <g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round">
+    <circle cx="22" cy="38" r="14.5"/><path d="M36.5 20v52"/>
+    <path d="M52.5 20v18a14.5 14.5 0 0 0 29 0M81.5 20v36"/>
+    <circle cx="112" cy="38" r="14.5"/><path d="M126.5 20v36"/>
+    <path d="M142.5 56V38a14.5 14.5 0 0 1 14.5-14.5h3"/>
+    <path d="M170 56V38a14.5 14.5 0 0 1 14.5-14.5h3"/>
+    <path d="M196 20v18a14.5 14.5 0 0 0 29 0M225 20v42a10 10 0 0 1-10 10h-8"/>
+  </g>
+  </g>
+</svg>

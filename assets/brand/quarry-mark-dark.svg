@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>Quarry mark (on dark)</title>
+  <path fill="#E08A52" d="M8 6h32.5L56 21.5V22H8z"/>
+  <rect fill="#ECE8E1" x="8" y="27" width="48" height="13" rx="1.5"/>
+  <rect fill="#ECE8E1" x="8" y="45" width="48" height="13" rx="1.5"/>
+</svg>

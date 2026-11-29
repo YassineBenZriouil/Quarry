@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-14
+          - runner: macos-15  # macos-14 runners are retired; app still targets macOS 14+
             arch: arm64
           # Intel build (ADR 0007: separate arm64/x86_64 .dmg, no universal2).
           - runner: macos-15-intel

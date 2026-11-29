@@ -1,4 +1,11 @@
-"""Library: search-as-you-type, filters, grid/list cards, tags, favorites, batch export."""
+"""Library: search-as-you-type, filters, grid/list cards, tags, favorites, batch export.
+
+A wide page (LTB ``panelWide``, uncapped): the search field and a Grid | List
+segmented switch sit in the header's actions slot. Grid cards are ``surface_2``,
+radius 16, hairline edge (hover ``border_in``; selected ``active`` fill and a
+``text_1`` edge). List mode is one card of rows separated by hairlines, with the
+matching snippet under each title.
+"""
 
 from __future__ import annotations
 
@@ -11,6 +18,7 @@ from PySide6.QtCore import (
     QPersistentModelIndex,
     QPoint,
     QRect,
+    QRectF,
     QSize,
     Qt,
     QTimer,
@@ -18,6 +26,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QColor,
     QFont,
+    QFontMetrics,
     QKeySequence,
     QPainter,
     QPainterPath,
@@ -31,7 +40,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFrame,
-    QInputDialog,
     QLineEdit,
     QListView,
     QMenu,
@@ -43,10 +51,11 @@ from PySide6.QtWidgets import (
 )
 
 from quarry.ui.app_state import color, themed_icon
+from quarry.ui.dialogs.sheet import ask_text
 from quarry.ui.services import LibraryEntry
-from quarry.ui.theme import ui_font
-from quarry.ui.views.base import View
-from quarry.ui.widgets.common import EmptyState, button, hbox, label, tool_button, vbox
+from quarry.ui.theme import restyle, ui_font
+from quarry.ui.views.base import PAD_X, View
+from quarry.ui.widgets.common import Card, EmptyState, Segmented, button, hbox, label, vbox
 
 if TYPE_CHECKING:
     from quarry.ui.main_window import MainWindow
@@ -105,8 +114,8 @@ def _relative(dt: datetime) -> str:
 
 
 class CardDelegate(QStyledItemDelegate):
-    GRID = QSize(196, 236)
-    LIST_H = 76
+    GRID = QSize(208, 252)
+    LIST_H = 72
 
     def __init__(self, view: LibraryView) -> None:
         super().__init__(view)
@@ -132,126 +141,144 @@ class CardDelegate(QStyledItemDelegate):
             return
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = option.rect.adjusted(5, 5, -5, -5)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
-        focus = bool(option.state & QStyle.StateFlag.State_HasFocus)
-        bg = QColor(color("accent_subtle" if selected else "surface"))
-        border = QColor(color("accent" if selected else
-                              "border_strong" if hover else "border"))
-        path = QPainterPath()
-        path.addRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 8, 8)
-        p.fillPath(path, bg)
-        p.setPen(QPen(border, 2 if focus and self.view.list.hasFocus() else 1))
-        if focus and self.view.list.hasFocus():
-            p.setPen(QPen(QColor(color("focus_ring")), 2))
-        p.drawPath(path)
+        focus = bool(option.state & QStyle.StateFlag.State_HasFocus) and self.view.list.hasFocus()
         if self.view.mode == "grid":
+            r = option.rect.adjusted(6, 6, -6, -6)
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), 16, 16)
+            p.fillPath(path, QColor(color("active" if selected else "surface_2")))
+            edge = "text_1" if selected or focus else "border_in" if hover else "border_sub"
+            p.setPen(QPen(QColor(color(edge)), 2 if focus else 1))
+            p.drawPath(path)
             self._paint_grid(p, r, e)
         else:
-            self._paint_list(p, r, e)
+            r = option.rect.adjusted(8, 0, -8, 0)
+            last = index.row() == index.model().rowCount() - 1
+            if selected or hover or focus:
+                path = QPainterPath()
+                path.addRoundedRect(QRectF(r).adjusted(0, 4, 0, -4), 10, 10)
+                p.fillPath(path, QColor(color("active" if selected else "hover")))
+                if focus:
+                    p.setPen(QPen(QColor(color("text_1")), 2))
+                    p.drawPath(path)
+            elif not last:
+                p.setPen(QPen(QColor(color("border_sub")), 1))
+                p.drawLine(r.left() + 12, r.bottom(), r.right() - 12, r.bottom())
+            self._paint_list(p, r.adjusted(0, 4, 0, -4), e)
         p.restore()
 
     def _paint_thumb(self, p: QPainter, rect: QRect, e: LibraryEntry, size: int,
                      crop_top: bool = True) -> None:
         well = QPainterPath()
-        well.addRoundedRect(rect, 6, 6)
-        p.fillPath(well, QColor(color("surface_sunken")))
+        well.addRoundedRect(QRectF(rect), 10, 10)
+        p.fillPath(well, QColor(color("bg")))
         pm = self._thumb(e, size)
         if pm is not None and not pm.isNull():
             p.save()
             p.setClipPath(well)
             dpr = pm.devicePixelRatio()
-            target_w = rect.width() - 16
+            inset = 10 if rect.width() > 80 else 4
+            target_w = rect.width() - 2 * inset
             scaled_h = pm.height() / dpr * target_w / (pm.width() / dpr)
-            dest = QRect(rect.x() + 8, rect.y() + 8, target_w, int(scaled_h))
+            if inset == 4 and scaled_h > rect.height() - 8:  # list thumb: fit the whole page
+                target_h = rect.height() - 8
+                target_w = int(target_h * (pm.width() / pm.height()))
+                dest = QRect(rect.center().x() - target_w // 2, rect.y() + 4, target_w,
+                             target_h)
+            else:
+                dest = QRect(rect.x() + inset, rect.y() + inset, target_w, int(scaled_h))
             p.drawPixmap(dest, pm)
             p.restore()
         else:
-            ic = themed_icon("pdf" if e.kind == "pdf" else "image", "text_disabled", 24)
+            ic = themed_icon("pdf" if e.kind == "pdf" else "image", "text_5", 24)
             ic.paint(p, rect.center().x() - 12, rect.center().y() - 12, 24, 24)
 
     def _paint_badges(self, p: QPainter, x: int, y: int, e: LibraryEntry, max_x: int) -> None:
         f = QFont(ui_font(11))
-        f.setWeight(QFont.Weight.DemiBold)
+        f.setWeight(QFont.Weight.Medium)
         p.setFont(f)
         fm = p.fontMetrics()
         tags = ([] if not e.favorite else ["Favorite"]) + e.user_tags
         for t in tags[:3]:
-            w = fm.horizontalAdvance(t) + 12
+            w = fm.horizontalAdvance(t) + 14
             if x + w > max_x:
                 break
-            rr = QRect(x, y, w, 18)
+            rr = QRectF(x + 0.5, y + 0.5, w - 1, 19)
             fav = t == "Favorite"
             pth = QPainterPath()
-            pth.addRoundedRect(rr, 4, 4)
-            p.fillPath(pth, QColor(color("accent_subtle" if fav else "surface_alt")))
-            p.setPen(QColor(color("accent" if fav else "text_muted")))
+            pth.addRoundedRect(rr, 6, 6)
+            p.setPen(QPen(QColor(color("text_1" if fav else "border_in")), 1))
+            p.drawPath(pth)
+            p.setPen(QColor(color("text_1" if fav else "text_4")))
             p.drawText(rr, Qt.AlignmentFlag.AlignCenter, t)
-            x += w + 4
+            x += w + 6
 
     def _paint_grid(self, p: QPainter, r: QRect, e: LibraryEntry) -> None:
-        thumb = QRect(r.x() + 8, r.y() + 8, r.width() - 16, 128)
+        thumb = QRect(r.x() + 12, r.y() + 12, r.width() - 24, 132)
         self._paint_thumb(p, thumb, e, 180)
-        y = thumb.bottom() + 10
-        f = QFont(ui_font(13))
+        y = thumb.bottom() + 14
+        f = QFont(ui_font(14))
         f.setWeight(QFont.Weight.DemiBold)
         p.setFont(f)
-        p.setPen(QColor(color("text")))
+        p.setPen(QColor(color("text_1")))
         title = p.fontMetrics().elidedText(e.title, Qt.TextElideMode.ElideMiddle,
-                                           r.width() - 24)
-        p.drawText(QRect(r.x() + 12, y, r.width() - 24, 20), Qt.AlignmentFlag.AlignLeft, title)
-        p.setFont(ui_font(11))
-        p.setPen(QColor(color("text_muted")))
+                                           r.width() - 32)
+        p.drawText(QRect(r.x() + 16, y, r.width() - 32, 20), Qt.AlignmentFlag.AlignLeft, title)
+        p.setFont(ui_font(12))
+        p.setPen(QColor(color("text_4")))
         meta = f"{_relative(e.created_at)} · {e.page_count} p"
         if e.table_count:
             meta += f" · {e.table_count} table{'s' if e.table_count != 1 else ''}"
-        p.drawText(QRect(r.x() + 12, y + 20, r.width() - 24, 18), Qt.AlignmentFlag.AlignLeft,
+        p.drawText(QRect(r.x() + 16, y + 22, r.width() - 32, 18), Qt.AlignmentFlag.AlignLeft,
                    meta)
-        self._paint_badges(p, r.x() + 12, y + 44, e, r.right() - 8)
+        self._paint_badges(p, r.x() + 16, y + 46, e, r.right() - 12)
 
     def _paint_list(self, p: QPainter, r: QRect, e: LibraryEntry) -> None:
-        thumb = QRect(r.x() + 8, r.y() + 8, 48, r.height() - 16)
+        thumb = QRect(r.x() + 12, r.y() + 6, 40, r.height() - 12)
         self._paint_thumb(p, thumb, e, 64)
-        x = thumb.right() + 14
-        f = QFont(ui_font(13))
-        f.setWeight(QFont.Weight.DemiBold)
+        x = thumb.right() + 16
+        f = QFont(ui_font(14))
+        f.setWeight(QFont.Weight.Medium)
         p.setFont(f)
-        p.setPen(QColor(color("text")))
-        w = r.right() - x - 220
+        p.setPen(QColor(color("text_1")))
+        w = r.right() - x - 230
         title = p.fontMetrics().elidedText(e.title, Qt.TextElideMode.ElideMiddle, w)
-        p.drawText(QRect(x, r.y() + 10, w, 20), Qt.AlignmentFlag.AlignLeft, title)
-        p.setFont(ui_font(11))
-        p.setPen(QColor(color("text_muted")))
+        p.drawText(QRect(x, r.y() + 8, w, 20), Qt.AlignmentFlag.AlignLeft, title)
+        p.setFont(ui_font(12))
+        p.setPen(QColor(color("text_4")))
         meta = f"{e.kind.upper()} · {e.page_count} page{'s' if e.page_count != 1 else ''}"
         if e.table_count:
             meta += f" · {e.table_count} table{'s' if e.table_count != 1 else ''}"
         if e.entity_kinds:
             meta += " · " + ", ".join(e.entity_kinds[:3])
-        p.drawText(QRect(x, r.y() + 30, w, 18), Qt.AlignmentFlag.AlignLeft, meta)
+        p.drawText(QRect(x, r.y() + 28, w, 18), Qt.AlignmentFlag.AlignLeft, meta)
         if e.snippet:
             doc = QTextDocument()
-            doc.setDefaultFont(ui_font(12))
-            hl = color("accent")
-            doc.setDefaultStyleSheet(f"body {{ color: {color('text_muted')}; }}"
-                                     f" b {{ color: {hl}; }}")
+            doc.setDefaultFont(ui_font(13))
+            doc.setDocumentMargin(0)
+            doc.setDefaultStyleSheet(f"body {{ color: {color('text_2')}; }}"
+                                     f" b {{ color: {color('text_1')}; font-weight: 600; }}")
             doc.setHtml(f"<body>{e.snippet}</body>")
             doc.setTextWidth(w)
             p.save()
-            p.translate(x - 4, r.y() + 46)
-            p.setClipRect(QRect(0, 0, w + 8, 22))
+            p.translate(x, r.y() + 48)
+            p.setClipRect(QRect(0, 0, w + 8, QFontMetrics(ui_font(13)).height() + 1))
             doc.drawContents(p)
             p.restore()
-        p.setPen(QColor(color("text_muted")))
-        p.drawText(QRect(r.right() - 210, r.y() + 10, 196, 18),
+        p.setFont(ui_font(12))
+        p.setPen(QColor(color("text_4")))
+        p.drawText(QRect(r.right() - 216, r.y() + 8, 200, 18),
                    Qt.AlignmentFlag.AlignRight, _relative(e.created_at))
-        self._paint_badges(p, r.right() - 200, r.y() + 32, e, r.right() - 10)
+        self._paint_badges(p, r.right() - 200, r.y() + 30, e, r.right() - 16)
 
 
 class LibraryList(QListView):
     def __init__(self, view: LibraryView) -> None:
         super().__init__()
         self.view = view
+        self.setObjectName("LibraryList")
         self.setAccessibleName("Documents")
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setMouseTracking(True)
@@ -259,9 +286,6 @@ class LibraryList(QListView):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.setStyleSheet("QListView { background: transparent; border: none; }"
-                           "QListView::item, QListView::item:selected, QListView::item:hover"
-                           " { background: transparent; border: none; }")
 
 
 class LibraryView(View):
@@ -274,23 +298,22 @@ class LibraryView(View):
         self._pending_delete: list[tuple[Any, list[str]]] = []
 
         self.search = QLineEdit()
-        self.search.setProperty("role", "search")
         self.search.setPlaceholderText("Search text in all documents")
         self.search.setAccessibleName("Search the library")
         self.search.setClearButtonEnabled(True)
-        self.search.setMinimumWidth(280)
+        self.search.setMinimumWidth(300)
         self.search.textChanged.connect(lambda _t: self._debounce.start())
         self.toolbar.add_action(self.search)
-        self.grid_btn = tool_button("layers", "Grid view", checkable=True,
-                                    on_click=lambda: self.set_mode("grid"))
-        self.list_btn = tool_button("text", "List view", checkable=True,
-                                    on_click=lambda: self.set_mode("list"))
-        self.toolbar.add_action(self.grid_btn)
-        self.toolbar.add_action(self.list_btn)
-        self.toolbar.search.hide()
+        self.view_switch = Segmented([("grid", "Grid"), ("list", "List")],
+                                     accessible="Library layout")
+        self.view_switch.changed.connect(lambda m: self.set_mode(m))
+        self.grid_btn = self.view_switch.buttons["grid"]
+        self.list_btn = self.view_switch.buttons["list"]
+        self.toolbar.add_action(self.view_switch)
+        self.toolbar.actions.setAlignment(self.view_switch, Qt.AlignmentFlag.AlignVCenter)
 
         filters = QWidget()
-        fl = hbox(filters, (24, 12, 24, 4), 8)
+        fl = hbox(filters, (PAD_X, 0, PAD_X, 16), 8)
 
         def combo(name: str, items: list[tuple[Any, str]]) -> QComboBox:
             c = QComboBox()
@@ -306,6 +329,7 @@ class LibraryView(View):
         self.date = combo("Filter by date", DATE_FILTERS)
         self.entity = combo("Filter by data", ENTITY_FILTERS)
         self.entity.currentIndexChanged.connect(lambda *_: self.reload())
+        fl.addSpacing(8)
         self.has_tables = QCheckBox("Has tables")
         self.has_tables.toggled.connect(lambda *_: self.apply_filters())
         fl.addWidget(self.has_tables)
@@ -323,25 +347,28 @@ class LibraryView(View):
         self.body_layout.addWidget(filters)
 
         # selection bar
-        self.selbar = QFrame()
-        self.selbar.setProperty("role", "card")
-        sb = hbox(self.selbar, (14, 6, 8, 6), 8)
-        self.sel_label = label("", "body")
+        self.selbar = Card(padding=12, spacing=0)
+        self.selbar.body.setContentsMargins(20, 8, 8, 8)
+        sb = hbox(spacing=8)
+        self.selbar.add(sb)
+        self.sel_label = label("", "value")
         sb.addWidget(self.sel_label)
         sb.addStretch(1)
-        sb.addWidget(button("Open", "eye", size="sm", on_click=self.open_selected))
-        sb.addWidget(button("Export…", "export", size="sm", on_click=self.export_selected))
+        sb.addWidget(button("Open", size="sm", on_click=self.open_selected))
         sb.addWidget(button("Tags…", size="sm", on_click=self.edit_tags))
         self.fav_btn = button("Favorite", size="sm", on_click=self.toggle_favorite)
         sb.addWidget(self.fav_btn)
-        sb.addWidget(button("Delete", "trash", variant="danger", size="sm",
+        sb.addWidget(button("Delete", variant="danger", size="sm",
                             on_click=self.delete_selected,
                             shortcut=QKeySequence.StandardKey.Delete))
+        sb.addWidget(button("Export…", variant="primary", size="sm",
+                            on_click=self.export_selected))
         wrap = QWidget()
-        wl = vbox(wrap, (24, 6, 24, 0), 0)
+        wl = vbox(wrap, (PAD_X, 0, PAD_X, 12), 0)
         wl.addWidget(self.selbar)
         self.body_layout.addWidget(wrap)
         self.selbar.hide()
+        wrap.setVisible(True)
 
         self.stack = QStackedWidget()
         self.body_layout.addWidget(self.stack, 1)
@@ -355,19 +382,18 @@ class LibraryView(View):
         self.list.customContextMenuRequested.connect(self._context_menu)
         self.list.selectionModel().selectionChanged.connect(lambda *_: self._sel_changed())
         lw = QWidget()
-        ll = vbox(lw, (19, 4, 19, 12), 0)
+        ll = vbox(lw, (PAD_X - 6, 0, PAD_X - 6, PAD_X - 6), 0)
         ll.addWidget(self.list)
         self.stack.addWidget(lw)
         self.empty = EmptyState("library", "Your library is empty",
                                 "Turn on Save to library when you extract, and every document "
                                 "becomes searchable here.")
-        self.empty.add_action(button("Add files…", "add", variant="primary",
-                                     on_click=win.add_files_dialog))
-        self.stack.addWidget(self.empty)
+        self.empty.add_action(button("Add files…", on_click=win.add_files_dialog))
+        self.stack.addWidget(self._padded(self.empty))
         self.no_results = EmptyState("search", "No documents match",
                                      "Try fewer words, or clear the filters.")
         self.no_results.add_action(button("Clear filters", on_click=self.clear_filters))
-        self.stack.addWidget(self.no_results)
+        self.stack.addWidget(self._padded(self.no_results))
 
         self._debounce = QTimer(self)
         self._debounce.setSingleShot(True)
@@ -377,6 +403,12 @@ class LibraryView(View):
         sc.setContext(Qt.ShortcutContext.WidgetShortcut)
         sc.activated.connect(self.delete_selected)
         self.set_mode(self.mode, save=False)
+
+    @staticmethod
+    def _padded(w: QWidget) -> QWidget:
+        page = QWidget()
+        vbox(page, (PAD_X, 0, PAD_X, PAD_X)).addWidget(w)
+        return page
 
     # ---------------------------------------------------------------- data
     def reload(self) -> None:
@@ -435,9 +467,10 @@ class LibraryView(View):
         total = len(self.all_entries)
         q = self.search.text().strip()
         if q:
-            self.toolbar.subtitle.setText(f"{len(out)} match{'es' if len(out) != 1 else ''}")
+            self.header.set_subtitle(f"{len(out)} match{'es' if len(out) != 1 else ''} "
+                                     f"for “{q}”")
         else:
-            self.toolbar.subtitle.setText(f"{total} document{'s' if total != 1 else ''}")
+            self.header.set_subtitle(f"{total} document{'s' if total != 1 else ''}")
         filtered = q or len(out) != total
         if out:
             self.stack.setCurrentIndex(0)
@@ -464,13 +497,14 @@ class LibraryView(View):
 
     def set_mode(self, mode: str, save: bool = True) -> None:
         self.mode = mode
-        self.grid_btn.setChecked(mode == "grid")
-        self.list_btn.setChecked(mode == "list")
+        self.view_switch.set_value(mode)
+        restyle(self.list, mode=mode)
         if mode == "grid":
             self.list.setViewMode(QListView.ViewMode.IconMode)
             self.list.setResizeMode(QListView.ResizeMode.Adjust)
             self.list.setMovement(QListView.Movement.Static)
             self.list.setGridSize(CardDelegate.GRID)
+            self.list.setSpacing(0)
             self.list.setWrapping(True)
             self.list.setUniformItemSizes(True)
         else:
@@ -514,9 +548,8 @@ class LibraryView(View):
         if not sel:
             return
         common = sorted(set.intersection(*[set(e.user_tags) for e in sel]))
-        text, ok = QInputDialog.getText(self, "Edit tags",
-                                        "Tags, separated by commas:",
-                                        QLineEdit.EchoMode.Normal, ", ".join(common))
+        text, ok = ask_text(self, "Edit tags", "Tags, separated by commas",
+                            ", ".join(common))
         if not ok:
             return
         new = [t.strip() for t in text.split(",") if t.strip()]
@@ -569,14 +602,14 @@ class LibraryView(View):
         if not self.list.selectionModel().isSelected(idx):
             self.list.setCurrentIndex(idx)
         m = QMenu(self)
-        m.addAction(themed_icon("eye", "text", 16), "Open", self.open_selected)
-        m.addAction(themed_icon("export", "text", 16), "Export…", self.export_selected)
+        m.addAction("Open", self.open_selected)
+        m.addAction("Export…", self.export_selected)
         m.addSeparator()
         m.addAction("Edit tags…", self.edit_tags)
         m.addAction(self.fav_btn.text(), self.toggle_favorite)
         m.addAction("Show original in folder", self._reveal)
         m.addSeparator()
-        m.addAction(themed_icon("trash", "danger", 16), "Delete", self.delete_selected)
+        m.addAction(themed_icon("trash", "error", 16), "Delete", self.delete_selected)
         m.exec(self.list.viewport().mapToGlobal(pos))
 
     def _reveal(self) -> None:

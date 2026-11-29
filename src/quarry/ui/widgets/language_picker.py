@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from quarry.ui.presets import language_name, languages_summary
-from quarry.ui.widgets.common import apply_shadow, label, vbox
+from quarry.ui.widgets.common import label, vbox
 
 INSTALL_HELP = (
     "More languages: on macOS run brew install tesseract-lang; on Windows re-run "
@@ -44,7 +44,6 @@ class _Popup(QFrame):
         self.help.setMaximumWidth(300)
         lay.addWidget(self.help)
         self.setFixedWidth(320)
-        apply_shadow(self, 2)
 
     def populate(self, available: list[str], selected: list[str]) -> None:
         self.list.blockSignals(True)

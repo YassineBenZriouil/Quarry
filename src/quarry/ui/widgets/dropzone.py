@@ -1,4 +1,8 @@
-"""Drop zone: drag files/folders in, or click to add files."""
+"""Drop zone: drag files/folders in, or click to add files.
+
+A dashed ``border_in`` frame, radius 16, with no fill; on drag-over the border turns
+``text_1`` (it behaves like a focused input).
+"""
 
 from __future__ import annotations
 
@@ -41,13 +45,13 @@ class DropZone(QFrame):
         self.setAccessibleName("Drop zone")
         self.setAccessibleDescription(
             "Drop images, PDFs or folders here. Press Enter to choose files.")
-        self.setMinimumHeight(150 if compact else 220)
-        lay = vbox(self, (24, 24, 24, 24), 6)
+        self.setMinimumHeight(150 if compact else 200)
+        lay = vbox(self, (24, 28, 24, 28), 6)
         lay.addStretch(1)
         self.glyph = QLabel()
         self.glyph.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        bind_icon(self.glyph, "import", "text_muted", 28,
-                  setter=lambda ic: self.glyph.setPixmap(ic.pixmap(28, 28)))
+        bind_icon(self.glyph, "import", "text_muted", 24,
+                  setter=lambda ic: self.glyph.setPixmap(ic.pixmap(24, 24)))
         lay.addWidget(self.glyph)
         lay.addSpacing(4)
         self.title = label("Drop images, PDFs or folders", "title")
@@ -56,18 +60,16 @@ class DropZone(QFrame):
         common = [e for e in (".png", ".jpg", ".tiff", ".webp", ".bmp", ".pdf")
                   if e in extensions]
         kinds = ", ".join(e.lstrip(".").upper() for e in common)
-        self.hint = label(f"{kinds} · or paste an image from the clipboard", "muted")
+        self.hint = label(f"{kinds} · or paste an image from the clipboard", "body")
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint.setWordWrap(True)
         lay.addWidget(self.hint)
         lay.addSpacing(10)
         row = hbox(spacing=8)
         row.addStretch(1)
-        self.add_files = button("Add files…", "add", variant="primary",
-                                on_click=self.addFilesRequested.emit,
+        self.add_files = button("Add files…", on_click=self.addFilesRequested.emit,
                                 accessible="Add files")
-        self.add_folder = button("Add folder…", "folder",
-                                 on_click=self.addFolderRequested.emit,
+        self.add_folder = button("Add folder…", on_click=self.addFolderRequested.emit,
                                  accessible="Add folder")
         row.addWidget(self.add_files)
         row.addWidget(self.add_folder)

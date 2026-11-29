@@ -1,4 +1,8 @@
-"""Non-blocking toasts / snackbars with an optional action, stacked bottom-centre."""
+"""Non-blocking toasts with an optional action, stacked bottom-centre.
+
+Flat (``surface_1``, ``border_sub``, radius 10, no shadow) and instant: no fade in
+or out, like everything in the ybz design system.
+"""
 
 from __future__ import annotations
 
@@ -7,12 +11,14 @@ from collections.abc import Callable
 from PySide6.QtCore import QEvent, QObject, QTimer
 from PySide6.QtWidgets import QFrame, QLabel, QWidget
 
-from quarry.ui import motion
 from quarry.ui.app_state import bind_icon
-from quarry.ui.widgets.common import apply_shadow, button, hbox
+from quarry.ui.widgets.common import ICON_MUTED, button, hbox
 
 _TONE_ICON = {"success": "check", "danger": "error", "warning": "warning", "info": "info",
               None: "info"}
+#: Icon tint per tone: red only for errors (beside legible text_2 copy).
+_TONE_ROLE = {"danger": "error", "warning": "text", "success": "text_2"}
+
 
 class Toast(QFrame):
     def __init__(self, host: ToastHost, text: str, tone: str | None,
@@ -21,9 +27,9 @@ class Toast(QFrame):
         self.setObjectName("QuarryToast")
         self.host = host
         self.setAccessibleName(text)
-        lay = hbox(self, (14, 8, 8, 8), 10)
+        lay = hbox(self, (14, 6, 6, 6), 10)
         ic = QLabel()
-        role = tone or "text_muted"
+        role = _TONE_ROLE.get(tone or "", ICON_MUTED)
         bind_icon(ic, _TONE_ICON.get(tone, "info"), role, 16,
                   setter=lambda i: ic.setPixmap(i.pixmap(16, 16)))
         lay.addWidget(ic)
@@ -42,7 +48,6 @@ class Toast(QFrame):
         close = button("", "close", variant="ghost", size="sm", tooltip="Dismiss",
                        on_click=self.dismiss)
         lay.addWidget(close)
-        apply_shadow(self, 1)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.dismiss)
@@ -63,7 +68,8 @@ class Toast(QFrame):
         if self._closing:
             return
         self._closing = True
-        motion.fade_out(self, "fast", on_done=lambda: self.host.remove(self))
+        self.hide()
+        self.host.remove(self)
 
 
 class ToastHost(QObject):
@@ -87,7 +93,7 @@ class ToastHost(QObject):
             self.toasts.pop(0)
         self._layout()
         t.raise_()
-        motion.fade_in(t, "base")
+        t.show()
         return t
 
     def remove(self, t: Toast) -> None:

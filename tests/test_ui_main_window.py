@@ -182,3 +182,132 @@ def test_onboarding_when_tesseract_missing(qtbot, quarry_home):
     assert w.state.settings.engine == "rapidocr"
     assert not w.home.onboarding.isVisible()
     _dispose(w)
+
+
+# --------------------------------------------------------------------------- ybz redesign
+
+
+def test_template_problem_flags_bad_name_templates():
+    from quarry.ui.views.inspector import template_problem
+
+    assert template_problem("{name}") is None
+    assert template_problem("") is None
+    assert template_problem("{date}-{name}-{format}") is None
+    assert "Unknown token" in template_problem("{nmae}")
+    assert template_problem("a/b") is not None
+    assert template_problem("{name") is not None
+
+
+def test_invalid_template_marks_field_and_blocks_start(win, tmp_path):
+    home = win.home
+    good = tmp_path / "scan.png"
+    good.write_bytes(b"x")
+    home.stage([good])
+    insp = home.inspector
+    insp.template.setText("{nope}")
+    assert insp.template.property("invalid") == "true"
+    assert not insp.start.isEnabled()
+    assert "Unknown token" in insp.name_preview.text()
+    insp.template.setText("{name}")
+    assert insp.template.property("invalid") == "false"
+    assert insp.start.isEnabled()
+
+
+def test_shake_respects_reduced_motion(win):
+    from quarry.ui import motion
+
+    edit = win.settings_view.tess_path
+    win.navigate("settings")
+    motion.set_reduced_motion(True)
+    assert motion.shake(edit) is None
+    motion.set_reduced_motion(False)
+    if not motion.os_prefers_reduced_motion():
+        anim = motion.shake(edit)
+        assert anim is not None and anim.duration() == 250
+        assert motion.shake(edit) is None  # no overlapping shakes
+
+
+def test_segmented_and_on_off(qtbot):
+    from quarry.ui.widgets.common import OnOff, Segmented
+
+    seg = Segmented([("a", "A"), ("b", "B")], accessible="Mode")
+    qtbot.addWidget(seg)
+    got: list[str] = []
+    seg.changed.connect(got.append)
+    seg.buttons["b"].click()
+    assert seg.value() == "b" and got == ["b"]
+    seg.set_value("a")  # programmatic, silent
+    assert got == ["b"] and seg.buttons["a"].isChecked()
+    sw = OnOff("Reduce motion")
+    qtbot.addWidget(sw)
+    seen: list[bool] = []
+    sw.toggled.connect(seen.append)
+    assert not sw.isChecked()
+    sw.setChecked(True)
+    assert sw.isChecked() and seen == [True]
+
+
+def test_copy_button_says_copied_then_resets(qtbot):
+    from PySide6.QtGui import QGuiApplication
+
+    from quarry.ui.widgets.common import CopyButton
+
+    b = CopyButton(lambda: "hello", "Copy")
+    qtbot.addWidget(b)
+    b.click()
+    assert QGuiApplication.clipboard().text() == "hello"
+    assert b.text() == "Copied" and b.property("done") == "true"
+    b._timer.setInterval(10)
+    b._timer.start()
+    qtbot.waitUntil(lambda: b.text() == "Copy", timeout=2000)
+
+
+def test_sidebar_search_opens_palette_and_groups_collapse(win):
+    sb = win.sidebar
+    sb.search.textEdited.emit("inv")
+    assert win.palette_.is_open() and win.palette_.edit.text() == "inv"
+    win.palette_.close()
+    extract = sb.groups[0]
+    assert extract.body.isVisible()
+    extract.toggle()
+    assert not extract.body.isVisible()
+    assert "Extract" in win.state.ui("sidebar_groups_collapsed")
+    extract.toggle()
+
+
+def test_shortcut_hints_match_platform(monkeypatch):
+    from quarry.core import platform
+    from quarry.ui import sidebar
+
+    monkeypatch.setattr(platform, "IS_MAC", False)
+    assert sidebar.kbd_hint() == "Ctrl K"
+    monkeypatch.setattr(platform, "IS_MAC", True)
+    assert sidebar.kbd_hint() == "⌘K"
+
+
+def test_buttons_take_keyboard_focus_only(win):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QAbstractButton
+
+    for view in ("home", "queue", "library", "history", "settings"):
+        win.navigate(view)
+    strong = [b for b in win.findChildren(QAbstractButton)
+              if b.isVisibleTo(win) and b.focusPolicy() == Qt.FocusPolicy.StrongFocus]
+    assert not strong, [b.text() or b.accessibleName() for b in strong]
+
+
+def test_sheet_confirm_and_scrim(win, qtbot):
+    from PySide6.QtCore import QTimer
+
+    from quarry.ui.dialogs.sheet import confirm
+
+    def answer():
+        from PySide6.QtWidgets import QApplication
+
+        dlg = QApplication.activeModalWidget()
+        assert dlg is not None and dlg.objectName() == "Sheet"
+        assert dlg._scrim is not None and dlg._scrim.isVisible()
+        dlg.accept()
+
+    QTimer.singleShot(50, answer)
+    assert confirm(win, "Clear", "Really?", action="Clear")

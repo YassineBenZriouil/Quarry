@@ -5,6 +5,10 @@ Per-format option controls are built from each format's ``fields``
 (``export.OptionSpec``: bool -> checkbox, choice -> combo, int -> spin box,
 str -> line edit). Last-used values persist per format id in
 ``Settings.extra["ui"]["export_options"]``.
+
+The dialog is a FlipClock-style sheet: bold title, close ×, uppercase section labels,
+and a footer with the field-template action on the left, Cancel and the primary
+Export on the right.
 """
 
 from __future__ import annotations
@@ -16,7 +20,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -29,10 +32,12 @@ from PySide6.QtWidgets import (
 
 from quarry.core.models import ExtractionResult
 from quarry.core.pipeline_types import ExportTarget
+from quarry.ui import motion
+from quarry.ui.dialogs.sheet import Sheet
 from quarry.ui.services import FormatInfo, OptionField
 from quarry.ui.theme import restyle
-from quarry.ui.views.inspector import default_output_dir, render_template
-from quarry.ui.widgets.common import ClickableFrame, IconTile, button, hbox, label, vbox
+from quarry.ui.views.inspector import default_output_dir, render_template, template_problem
+from quarry.ui.widgets.common import ClickableFrame, button, divider, field, hbox, label, vbox
 from quarry.ui.workers import run_task
 
 if TYPE_CHECKING:
@@ -43,17 +48,19 @@ class FormatCard(ClickableFrame):
     def __init__(self, info: FormatInfo) -> None:
         super().__init__()
         self.info = info
-        self.setObjectName("PresetCard")
+        self.setObjectName("FormatCard")
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(f"{info.label} ({info.extension})")
         self.setAccessibleDescription(info.description)
         self.setToolTip(info.description)
-        lay = hbox(self, (10, 8, 10, 8), 10)
-        lay.addWidget(IconTile(info.icon, 28, 16, "accent"))
+        lay = hbox(self, (12, 8, 10, 8), 10)
         col = vbox(spacing=0)
-        col.addWidget(label(info.label, "body"))
-        col.addWidget(label(info.extension, "caption"))
+        name, _, more = info.label.partition(" (")
+        self.name = label(name, "value")
+        col.addWidget(self.name)
+        col.addWidget(label(info.extension + (f" · {more.rstrip(')')}" if more else ""),
+                            "caption"))
         lay.addLayout(col, 1)
         self.check = QCheckBox()
         self.check.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -73,8 +80,8 @@ class OptionsGroup(QFrame):
         super().__init__()
         self.info = info
         self.setAccessibleName(f"{info.label} options")
-        lay = vbox(self, (0, 4, 0, 4), 6)
-        lay.addWidget(label(info.label, "body"))
+        lay = vbox(self, (0, 4, 0, 8), 8)
+        lay.addWidget(label(info.label, "title"))
         form = QFormLayout()
         form.setHorizontalSpacing(16)
         form.setVerticalSpacing(8)
@@ -91,7 +98,7 @@ class OptionsGroup(QFrame):
             if isinstance(w, QCheckBox):
                 form.addRow("", w)
             else:
-                form.addRow(f.label, w)
+                form.addRow(label(f.label, "label"), w)
 
     @staticmethod
     def _control(f: OptionField, value: Any) -> QWidget:
@@ -134,20 +141,19 @@ class OptionsGroup(QFrame):
         return self.controls[key][1]
 
 
-class ExportDialog(QDialog):
+class ExportDialog(Sheet):
     def __init__(self, win: MainWindow, results: list[ExtractionResult],
                  parent: QWidget | None = None) -> None:
-        super().__init__(parent or win)
+        n = len(results)
+        super().__init__(parent or win, f"Export {n} document{'s' if n != 1 else ''}",
+                         width=640)
         self.win = win
         self.results = results
-        n = len(results)
         self.setWindowTitle("Export")
-        self.setModal(True)
-        self.setMinimumWidth(640)
         self.setAccessibleName("Export dialog")
-        lay = vbox(self, (24, 20, 24, 20), 14)
-        lay.addWidget(label(f"Export {n} document{'s' if n != 1 else ''}", "heading"))
-        lay.addWidget(label("Choose one or more formats.", "muted"))
+        lay = self.body
+        lay.setSpacing(12)
+        lay.addWidget(label("Formats", "label"))
         grid = QGridLayout()
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(8)
@@ -157,15 +163,16 @@ class ExportDialog(QDialog):
             card = FormatCard(f)
             card.check.setChecked(f.id in chosen)
             card.check.toggled.connect(lambda *_: self._update())
-            grid.addWidget(card, i // 2, i % 2)
+            grid.addWidget(card, i // 3, i % 3)
             self.cards.append(card)
         lay.addLayout(grid)
 
         saved_all = win.state.ui("export_options") or {}
-        self.options_title = label("Format options", "overline")
+        self.options_title = label("Format options", "label")
+        lay.addSpacing(4)
         lay.addWidget(self.options_title)
         holder = QWidget()
-        hl = vbox(holder, (0, 0, 0, 0), 8)
+        hl = vbox(holder, (0, 0, 8, 0), 8)
         self.option_groups: dict[str, OptionsGroup] = {}
         for card in self.cards:
             if not card.info.fields:
@@ -176,57 +183,53 @@ class ExportDialog(QDialog):
             hl.addWidget(group)
         hl.addStretch(1)
         self.options_area = QScrollArea()
+        self.options_area.setObjectName("ViewScroll")
         self.options_area.setWidgetResizable(True)
         self.options_area.setFrameShape(QFrame.Shape.NoFrame)
         self.options_area.setWidget(holder)
-        self.options_area.setMinimumHeight(170)
-        self.options_area.setMaximumHeight(280)
+        self.options_area.setMinimumHeight(150)
+        self.options_area.setMaximumHeight(240)
         lay.addWidget(self.options_area)
 
-        sep = QFrame()
-        sep.setProperty("role", "divider")
-        lay.addWidget(sep)
-        lay.addWidget(label("Destination", "overline"))
-        row = hbox(spacing=6)
+        lay.addWidget(divider())
+        row = hbox(spacing=8)
         self.dest = QLineEdit(str(default_output_dir(win.state.settings.last_export_dir)))
         self.dest.setAccessibleName("Destination folder")
         self.dest.textChanged.connect(lambda *_: self._update())
         row.addWidget(self.dest, 1)
-        row.addWidget(button("Browse…", "folder", on_click=self._browse,
+        row.addWidget(button("Browse…", on_click=self._browse,
                              accessible="Choose destination folder"))
-        lay.addLayout(row)
-        lay.addWidget(label("File names", "overline"))
+        lay.addLayout(field("Destination", row))
         self.template = QLineEdit(str(win.state.ui("name_template") or "{name}"))
         self.template.setAccessibleName("File name template")
         self.template.setToolTip("Tokens: {name} original name, {date} today, {format}")
         self.template.textChanged.connect(lambda *_: self._update())
-        lay.addWidget(self.template)
-        self.preview = label("", "caption", wrap=True)
+        self.preview = label("", "body", wrap=True)
         self.preview.setAccessibleName("File name preview")
-        lay.addWidget(self.preview)
-        self.merge = QCheckBox("Merge all documents into one file per format")
+        lay.addLayout(field("File names", self.template, hint=self.preview))
+        checks = hbox(spacing=24)
+        self.merge = QCheckBox("Merge into one file per format")
         self.merge.setChecked(bool(win.state.ui("merge_exports")) and n > 1)
         self.merge.setEnabled(n > 1)
         self.merge.toggled.connect(lambda *_: self._update())
-        lay.addWidget(self.merge)
+        checks.addWidget(self.merge)
         self.open_after = QCheckBox("Open the folder when done")
         self.open_after.setChecked(bool(win.state.ui("open_after_export")))
-        lay.addWidget(self.open_after)
-        self.error = label("", "caption", tone="danger", wrap=True)
+        checks.addWidget(self.open_after)
+        checks.addStretch(1)
+        lay.addLayout(checks)
+        self.error = label("", "body", tone="danger", wrap=True)
         lay.addWidget(self.error)
-        btns = hbox(spacing=8)
+
         self.template_btn = button(
-            "Apply field template…", "table", on_click=self.choose_template,
+            "Apply field template…", variant="ghost", on_click=self.choose_template,
             accessible="Apply a field template and save the fields as CSV or Excel",
             tooltip="Extract your own fields (e.g. Invoice total) from every document "
                     "with a template file, one row per document")
-        btns.addWidget(self.template_btn)
-        btns.addStretch(1)
-        btns.addWidget(button("Cancel", on_click=self.reject))
-        self.ok = button("Export", "export", variant="primary", on_click=self.accept)
-        self.ok.setDefault(True)
-        btns.addWidget(self.ok)
-        lay.addLayout(btns)
+        self.footer.addWidget(self.template_btn)
+        self.footer.addStretch(1)
+        self.add_cancel()
+        self.ok = self.add_primary("Export", on_click=self.accept)
         self._update()
 
     def _browse(self) -> None:
@@ -259,10 +262,17 @@ class ExportDialog(QDialog):
                              else f"quarry-merged{f.extension}")
             else:
                 names.append(render_template(self.template.text(), sample, f.id) + f.extension)
-        self.preview.setText(("Example: " + ", ".join(names)) if names else "")
-        ok = bool(fmts) and bool(self.dest.text().strip())
+        problem = template_problem(self.template.text())
+        was_invalid = self.template.property("invalid") == "true"
+        restyle(self.template, invalid=problem is not None)
+        if problem is not None and not was_invalid:
+            motion.shake(self.template)
+        self.preview.setText(problem or (("Example: " + ", ".join(names)) if names else ""))
+        restyle(self.preview, tone="danger" if problem else "")
+        ok = bool(fmts) and bool(self.dest.text().strip()) and problem is None
         self.ok.setEnabled(ok)
         self.error.setText("" if fmts else "Pick at least one format.")
+        self.error.setVisible(bool(self.error.text()))
 
     def targets(self) -> list[ExportTarget]:
         out = Path(self.dest.text().strip())
@@ -320,6 +330,7 @@ class ExportDialog(QDialog):
         def done(path: Path) -> None:
             self.template_btn.setEnabled(True)
             self.error.setText("")
+            self.error.hide()
             self.win.toast(f"Fields saved to {path.name}", "success",
                            action=("Show", lambda: _reveal(path)))
             if on_done is not None:
@@ -328,6 +339,7 @@ class ExportDialog(QDialog):
         def failed(err: str) -> None:
             self.template_btn.setEnabled(True)
             self.error.setText(f"Field template failed: {err}")
+            self.error.show()
 
         run_task(lambda: svc.apply_template(results, template, out), done, failed)
 

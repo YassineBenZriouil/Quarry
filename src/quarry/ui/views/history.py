@@ -1,4 +1,8 @@
-"""History: finished jobs with settings summary, duration, counts and re-run."""
+"""History: finished jobs with settings summary, duration, counts and re-run.
+
+A wide table card (uppercase headers, hairline rows) and, below it, an LTB Result
+card describing the selected job. "Re-run" is the page's primary action.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +14,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
-    QMessageBox,
     QStackedWidget,
     QTreeWidget,
     QTreeWidgetItem,
@@ -18,11 +21,12 @@ from PySide6.QtWidgets import (
 )
 
 from quarry.core.pipeline_types import JobSpec
+from quarry.ui.dialogs.sheet import confirm
 from quarry.ui.history_store import JobRecord
 from quarry.ui.presets import languages_summary, preset
 from quarry.ui.services import is_classic
-from quarry.ui.views.base import View
-from quarry.ui.widgets.common import EmptyState, button, hbox, human_duration, label, vbox
+from quarry.ui.views.base import PAD_X, View
+from quarry.ui.widgets.common import EmptyState, ResultCard, button, human_duration, vbox
 
 if TYPE_CHECKING:
     from quarry.ui.main_window import MainWindow
@@ -52,18 +56,19 @@ class HistoryView(View):
 
     def __init__(self, win: MainWindow) -> None:
         super().__init__(win, "History", "")
-        self.rerun_btn = button("Re-run", "retry", on_click=self.rerun_selected,
+        self.rerun_btn = button("Re-run", variant="primary", on_click=self.rerun_selected,
                                 accessible="Re-run the selected job")
         self.edit_btn = button("Re-run with changes…", on_click=self.edit_selected)
-        self.open_btn = button("Open results", "eye", on_click=self.open_selected)
+        self.open_btn = button("Open results", on_click=self.open_selected)
         self.clear_btn = button("Clear history", variant="ghost", on_click=self.clear)
         for b in (self.clear_btn, self.open_btn, self.edit_btn, self.rerun_btn):
             self.toolbar.add_action(b)
         self.stack = QStackedWidget()
         self.body_layout.addWidget(self.stack)
         page = QWidget()
-        pl = vbox(page, (24, 16, 24, 16), 8)
+        pl = vbox(page, (PAD_X, 0, PAD_X, PAD_X), 16)
         self.tree = QTreeWidget()
+        self.tree.setObjectName("HistoryTree")
         self.tree.setAccessibleName("Past jobs")
         self.tree.setHeaderLabels(["When", "Files", "Settings", "Duration", "Result"])
         self.tree.setRootIsDecorated(False)
@@ -80,17 +85,22 @@ class HistoryView(View):
         self.tree.itemDoubleClicked.connect(lambda *_: self.open_selected())
         self.tree.currentItemChanged.connect(lambda *_: self._sync())
         pl.addWidget(self.tree, 1)
-        foot = hbox(spacing=8)
-        self.detail = label("", "caption", wrap=True, selectable=True)
-        foot.addWidget(self.detail, 1)
-        pl.addLayout(foot)
+        self.detail_card = ResultCard("Selected job")
+        self.detail_card.setMaximumWidth(720)
+        self.detail_card.add_row("files", "Files")
+        self.detail_card.add_row("pages", "Pages")
+        self.detail_card.add_row("settings", "Settings")
+        self.detail_card.add_row("exports", "Exported")
+        self.detail = self.detail_card.rows["settings"].value
+        pl.addWidget(self.detail_card)
         self.stack.addWidget(page)
+        empty_page = QWidget()
         self.empty = EmptyState("history", "No jobs yet",
                                 "Every extraction you run is listed here with its settings, "
                                 "so you can run it again in one click.")
-        self.empty.add_action(button("Go to import", variant="primary",
-                                     on_click=lambda: win.navigate("home")))
-        self.stack.addWidget(self.empty)
+        self.empty.add_action(button("Go to Import", on_click=lambda: win.navigate("home")))
+        vbox(empty_page, (PAD_X, 0, PAD_X, PAD_X)).addWidget(self.empty)
+        self.stack.addWidget(empty_page)
         self.reload()
 
     def reload(self) -> None:
@@ -114,11 +124,9 @@ class HistoryView(View):
             it.setData(0, Qt.ItemDataRole.UserRole, r)
             it.setToolTip(1, "\n".join(r.files[:20]))
             it.setToolTip(2, summary)
-            if r.failed:
-                it.setForeground(4, self.palette().brightText())
             self.tree.addTopLevelItem(it)
         n = len(recs)
-        self.toolbar.subtitle.setText(f"{n} job{'s' if n != 1 else ''}" if n else "")
+        self.header.set_subtitle(f"{n} job{'s' if n != 1 else ''}" if n else "")
         self.stack.setCurrentIndex(0 if recs else 1)
         if recs:
             self.tree.setCurrentItem(self.tree.topLevelItem(0))
@@ -134,14 +142,18 @@ class HistoryView(View):
             b.setEnabled(r is not None)
         self.open_btn.setEnabled(r is not None and bool(r.doc_ids))
         self.clear_btn.setEnabled(bool(self.win.history.records))
+        self.detail_card.setVisible(r is not None)
         if r is None:
-            self.detail.setText("")
             return
-        pages = f"{r.pages} page{'s' if r.pages != 1 else ''}"
-        exp = f" · wrote {len(r.exports)} file{'s' if len(r.exports) != 1 else ''}" \
-            if r.exports else ""
-        self.detail.setText(f"{len(r.files)} file{'s' if len(r.files) != 1 else ''} · {pages}"
-                            f"{exp} · {settings_summary(r.spec)}")
+        rows = self.detail_card.rows
+        names = ", ".join(Path(f).name for f in r.files[:3])
+        more = f" + {len(r.files) - 3} more" if len(r.files) > 3 else ""
+        rows["files"].set_value(f"{names}{more}")
+        rows["pages"].set_value(f"{r.pages} page{'s' if r.pages != 1 else ''} in "
+                                f"{human_duration(r.duration_s)}")
+        rows["settings"].set_value(settings_summary(r.spec))
+        rows["exports"].set_value(f"{len(r.exports)} file{'s' if len(r.exports) != 1 else ''}"
+                                  if r.exports else "Kept in Quarry")
 
     def rerun_selected(self) -> None:
         r = self._current()
@@ -174,9 +186,8 @@ class HistoryView(View):
         self.win.toast("These results weren't saved to the library.", "warning")
 
     def clear(self) -> None:
-        if QMessageBox.question(self, "Clear history",
-                                "Remove all jobs from History? Your library and exported files "
-                                "stay as they are.") != QMessageBox.StandardButton.Yes:
+        if not confirm(self, "Clear history", "Remove all jobs from History?",
+                       "Your library and exported files stay as they are.", action="Clear"):
             return
         self.win.history.clear()
         self.reload()

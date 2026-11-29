@@ -25,6 +25,7 @@ from PySide6.QtGui import (
     QKeySequence,
 )
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QAbstractSpinBox,
     QApplication,
     QFileDialog,
@@ -32,7 +33,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QMenu,
-    QMessageBox,
     QPlainTextEdit,
     QSplitter,
     QStackedWidget,
@@ -50,6 +50,7 @@ from quarry.ui import motion
 from quarry.ui.app_state import AppState, bind_icon
 from quarry.ui.dialogs.crash import log_dir
 from quarry.ui.dialogs.export_dialog import ExportDialog
+from quarry.ui.dialogs.sheet import confirm, info_rows
 from quarry.ui.history_store import HistoryStore, JobRecord
 from quarry.ui.services import Services, TesseractStatus
 from quarry.ui.sidebar import Sidebar
@@ -91,6 +92,21 @@ class _PasteFilter(QObject):
         return False
 
 
+class _KeyboardFocusOnly(QObject):
+    """Buttons take focus from the keyboard only (``Qt.TabFocus``), so the 2 px focus
+    ring shows for keyboard use and never lingers after a click (no :focus-visible
+    in Qt)."""
+
+    def eventFilter(self, obj: QObject, e: QEvent) -> bool:  # noqa: N802
+        if e.type() == QEvent.Type.Polish and isinstance(obj, QAbstractButton) \
+                and obj.focusPolicy() == Qt.FocusPolicy.StrongFocus:
+            obj.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        return False
+
+
+_focus_filter: _KeyboardFocusOnly | None = None
+
+
 class MainWindow(QMainWindow):
     def __init__(self, state: AppState, services: Services) -> None:
         super().__init__()
@@ -99,6 +115,11 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Quarry")
         self.setAcceptDrops(True)
         self.setMinimumSize(980, 620)
+        global _focus_filter
+        app = QApplication.instance()
+        if _focus_filter is None and app is not None:
+            _focus_filter = _KeyboardFocusOnly(app)
+            app.installEventFilter(_focus_filter)
         self.history = HistoryStore()
         self.thumbs = ThumbnailCache(services, parent=self)
         self.queue = JobQueue(services, int(state.ui("parallel_jobs") or 1), self)
@@ -166,19 +187,18 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(view)
         self.sidebar.set_current(key)
         view.on_shown()
-        title = {"home": "Import", "viewer": self.viewer.toolbar.title.text()}.get(
+        title = {"home": "Import", "viewer": self.viewer.header.full_title()}.get(
             key, key.capitalize())
         self.setWindowTitle(f"{title} — Quarry")
-        if prev != key and not motion.reduced_motion():
-            motion.fade_in(view.body, "fast")
+        del prev  # views appear instantly: no entrance animation (ybz design system)
         target = view.focus_target()
         if target is not None and target.isVisible():
             target.setFocus(Qt.FocusReason.OtherFocusReason)
         self._sync_actions()
 
-    def open_palette(self) -> None:
+    def open_palette(self, text: str = "") -> None:
         self.palette_.set_commands(self._commands())
-        self.palette_.open()
+        self.palette_.open(text)
 
     # ================================================================== adding files
     def add_files_dialog(self) -> None:
@@ -427,12 +447,12 @@ class MainWindow(QMainWindow):
         st = self.tesseract
         if st.found:
             self.status_tess.setText(f"Tesseract {st.version or ''}".strip())
-            restyle(self.status_tess, tone="success")
+            restyle(self.status_tess, tone="muted")
             self.status_tess.setToolTip(st.path or "")
             self.status_fix.hide()
         else:
             self.status_tess.setText("Tesseract missing")
-            restyle(self.status_tess, tone="warning")
+            restyle(self.status_tess, tone="danger")
             self.status_tess.setToolTip("Install Tesseract for the most accurate printed text")
             self.status_fix.show()
         self._update_engine_label()
@@ -465,14 +485,14 @@ class MainWindow(QMainWindow):
         self.status_progress.setAccessibleName("Queue progress")
         self.status_progress.hide()
         left = QWidget()
-        ll = hbox(left, (12, 0, 0, 0), 10)
+        ll = hbox(left, (16, 2, 0, 2), 10)
         ll.addWidget(self.status_engine)
         ll.addWidget(self.status_tess)
         ll.addWidget(self.status_fix)
         ll.addStretch(1)
         sb.addWidget(left, 1)
         right = QWidget()
-        rl = hbox(right, (0, 0, 12, 0), 10)
+        rl = hbox(right, (0, 2, 16, 2), 12)
         rl.addWidget(self.status_queue)
         rl.addWidget(self.status_progress)
         rl.addWidget(QLabel("Local only"))
@@ -697,17 +717,20 @@ class MainWindow(QMainWindow):
                    timeout_ms=3000)
 
     def show_about(self) -> None:
-        QMessageBox.about(
-            self, "About Quarry",
-            f"<h3>Quarry {__version__}</h3><p>Get the text out.</p>"
-            "<p>Text and tables from any image or PDF, on your own machine. "
-            "Nothing leaves your computer.</p>"
-            "<p>Licences for Tesseract, Qt, PyMuPDF (AGPL) and RapidOCR are listed in "
-            "Settings → About.</p>")
+        """FlipClock-style About: name, version, one line, then what it uses."""
+        rows = [("Engines", "Tesseract, RapidOCR, TrOCR (optional)"),
+                ("PDF", "PyMuPDF"), ("Interface", "Qt / PySide6"),
+                ("Data", "Stays on this computer")]
+        dlg = info_rows(self, "About", rows,
+                        intro=f"Quarry {__version__}. Get the text out. Text and tables from "
+                              "any image or PDF, on your own machine.",
+                        footer_text="Licences for Tesseract, Qt, PyMuPDF (AGPL) and RapidOCR "
+                                    "are listed in Settings → About.")
+        dlg.exec()
 
-    def show_shortcuts(self) -> None:
+    def shortcut_rows(self) -> list[tuple[str, str]]:
         sc = shortcut_text
-        rows = [
+        return [
             ("Command palette", sc("Ctrl+K")), ("Add files", sc(QKeySequence.StandardKey.Open)),
             ("Add folder", sc("Ctrl+Shift+O")),
             ("Paste image", sc(QKeySequence.StandardKey.Paste)),
@@ -722,9 +745,10 @@ class MainWindow(QMainWindow):
             ("Pause queue", sc("Ctrl+P")), ("Toggle sidebar", sc("Ctrl+\\")),
             ("Toggle theme", sc("Ctrl+Shift+L")),
         ]
-        html = "<table cellspacing=6>" + "".join(
-            f"<tr><td>{a}</td><td><b>{b}</b></td></tr>" for a, b in rows) + "</table>"
-        QMessageBox.information(self, "Keyboard shortcuts", html)
+
+    def show_shortcuts(self) -> None:
+        info_rows(self, "Keyboard shortcuts", self.shortcut_rows(), keys=True,
+                  width=480).exec()
 
     # ================================================================== geometry
     def _restore_geometry(self) -> None:
@@ -758,18 +782,12 @@ class MainWindow(QMainWindow):
         self.state.save_now()
 
     def closeEvent(self, e: QCloseEvent) -> None:  # noqa: N802
-        if self.confirm_quit and self.queue.is_active() and self.isVisible():
-            box = QMessageBox(self)
-            box.setIcon(QMessageBox.Icon.Question)
-            box.setWindowTitle("Quit Quarry")
-            box.setText("Files are still being processed.")
-            box.setInformativeText("Quit anyway? Unfinished files will need to run again.")
-            quit_ = box.addButton("Quit", QMessageBox.ButtonRole.DestructiveRole)
-            box.addButton(QMessageBox.StandardButton.Cancel)
-            box.exec()
-            if box.clickedButton() is not quit_:
-                e.ignore()
-                return
+        if self.confirm_quit and self.queue.is_active() and self.isVisible() \
+                and not confirm(self, "Quit Quarry", "Files are still being processed.",
+                                "Quit anyway? Unfinished files will need to run again.",
+                                action="Quit"):
+            e.ignore()
+            return
         self.save_geometry()
         self.queue.shutdown(3000)
         self.services.close()

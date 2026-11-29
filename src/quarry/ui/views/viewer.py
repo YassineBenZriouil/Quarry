@@ -1,4 +1,10 @@
-"""Document viewer: thumbnails, zoomable page with OCR overlay, Text/Tables/Data/JSON."""
+"""Document viewer: thumbnails, zoomable page with OCR overlay, Text/Tables/Data/JSON.
+
+A wide page (LTB ``panelWide``, uncapped). The headline is the document name with
+a back chevron; Re-run (secondary) and Export (primary) sit in the actions slot.
+The page is a recessed well with a row of ghost tool buttons above it; results
+are a card with a segmented Text | Tables | Data | JSON switch.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +15,6 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import (
     QColor,
-    QGuiApplication,
     QIcon,
     QImage,
     QKeySequence,
@@ -43,9 +48,13 @@ from PySide6.QtWidgets import (
 
 from quarry.core.models import Entity, ExtractionResult, Page, Table
 from quarry.core.pipeline_types import JobSpec
+from quarry.ui import motion
 from quarry.ui.app_state import color
-from quarry.ui.views.base import View
+from quarry.ui.theme import restyle
+from quarry.ui.views.base import PAD_X, View
 from quarry.ui.widgets.common import (
+    Card,
+    CopyButton,
     EmptyState,
     badge,
     button,
@@ -114,7 +123,7 @@ class TablesPane(QScrollArea):
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.content = QWidget()
-        self.lay = vbox(self.content, (12, 12, 12, 12), 16)
+        self.lay = vbox(self.content, (0, 4, 0, 4), 16)
         self.setWidget(self.content)
 
     def set_tables(self, tables: list[Table], page_index: int) -> None:
@@ -129,13 +138,14 @@ class TablesPane(QScrollArea):
             return
         for i, t in enumerate(tables):
             head = hbox(spacing=8)
-            head.addWidget(label(f"Table {i + 1}", "title"))
+            head.addWidget(label(f"Table {i + 1}", "label"))
             head.addWidget(label(f"{t.n_rows} rows × {t.n_cols} columns · page {page_index + 1}",
-                                 "caption"))
+                                 "body"))
             head.addStretch(1)
-            head.addWidget(button("Copy as TSV", "copy", size="sm",
-                                  on_click=lambda t=t: self._copy(t),
-                                  accessible=f"Copy table {i + 1} as TSV"))
+            head.addWidget(CopyButton(lambda t=t: table_tsv(t), "Copy as TSV",
+                                      accessible=f"Copy table {i + 1} as TSV",
+                                      on_copied=lambda _s: self.viewer.win.announce(
+                                          "Table copied. Paste it into a spreadsheet.")))
             if t.bbox is not None:
                 head.addWidget(button("", "eye", variant="ghost", size="sm",
                                       tooltip=f"Show table {i + 1} on the page",
@@ -161,32 +171,30 @@ class TablesPane(QScrollArea):
                     model.setItem(r, c, QStandardItem(txt))
             view.setModel(model)
             view.verticalHeader().hide()
-            view.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-            view.verticalHeader().setDefaultSectionSize(28)
+            hh = view.horizontalHeader()
+            hh.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+            hh.setStretchLastSection(True)
+            view.verticalHeader().setDefaultSectionSize(32)
             view.setEditTriggers(QAbstractItemView.EditTrigger.DoubleClicked)
-            view.setFixedHeight(min(360, 36 + 28 * len(body)))
-            view.setAlternatingRowColors(True)
+            view.setFixedHeight(min(380, hh.sizeHint().height() + 32 * len(body) + 6))
+            view.setAlternatingRowColors(False)
+            view.setShowGrid(False)
             self.lay.addWidget(view)
         self.lay.addStretch(1)
-
-    def _copy(self, t: Table) -> None:
-        QGuiApplication.clipboard().setText(table_tsv(t))
-        self.viewer.win.toast("Table copied. Paste it into a spreadsheet.", "info",
-                              timeout_ms=2500)
 
 
 class DataPane(QWidget):
     def __init__(self, viewer: ViewerView) -> None:
         super().__init__()
         self.viewer = viewer
-        lay = vbox(self, (12, 12, 12, 12), 8)
+        lay = vbox(self, (0, 4, 0, 0), 12)
         self.bar = QWidget()
-        bar = hbox(self.bar, spacing=6)
-        self.count = label("", "muted")
+        bar = hbox(self.bar, spacing=8)
+        self.count = label("", "body")
         bar.addWidget(self.count)
         bar.addStretch(1)
-        self.copy_btn = button("Copy value", "copy", size="sm", on_click=self._copy)
-        self.jump_btn = button("Show on page", "eye", size="sm", on_click=self._jump)
+        self.copy_btn = CopyButton(self._value_text, "Copy value")
+        self.jump_btn = button("Show on page", size="sm", on_click=self._jump)
         bar.addWidget(self.copy_btn)
         bar.addWidget(self.jump_btn)
         lay.addWidget(self.bar)
@@ -196,6 +204,9 @@ class DataPane(QWidget):
         self.tree.setRootIsDecorated(True)
         self.tree.setUniformRowHeights(True)
         self.tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.tree.header().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.tree.header().setStretchLastSection(False)
         self.tree.itemDoubleClicked.connect(lambda *_: self._jump())
         self.tree.currentItemChanged.connect(lambda *_: self._sync())
         lay.addWidget(self.tree, 1)
@@ -243,11 +254,12 @@ class DataPane(QWidget):
         self.copy_btn.setEnabled(e is not None)
         self.jump_btn.setEnabled(e is not None and e.page is not None)
 
-    def _copy(self) -> None:
+    def _value_text(self) -> str:
         e = self._current()
-        if e is not None:
-            QGuiApplication.clipboard().setText(e.normalized or e.value)
-            self.viewer.win.toast(f"Copied {e.normalized or e.value}", "info", timeout_ms=2000)
+        return (e.normalized or e.value) if e is not None else ""
+
+    def _copy(self) -> None:
+        self.copy_btn.copy()
 
     def _jump(self) -> None:
         e = self._current()
@@ -273,12 +285,14 @@ class ViewerView(View):
 
         self.back = tool_button("chevron-left", "Back", shortcut="Alt+Left",
                                 on_click=self.go_back)
+        self.back.setProperty("variant", "secondary")
         self.toolbar.add_leading(self.back)
+        self.toolbar.leading.setContentsMargins(0, 2, 4, 0)
         tb = self.toolbar
         self.zoom_out = tool_button("zoom-out", "Zoom out", shortcut=QKeySequence.StandardKey
                                     .ZoomOut, on_click=lambda: self.canvas.zoom_out())
-        self.zoom_label = label("100%", "caption")
-        self.zoom_label.setMinimumWidth(40)
+        self.zoom_label = label("100%", "body")
+        self.zoom_label.setMinimumWidth(44)
         self.zoom_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.zoom_in = tool_button("zoom-in", "Zoom in", shortcut=QKeySequence.StandardKey.ZoomIn,
                                    on_click=lambda: self.canvas.zoom_in())
@@ -289,33 +303,30 @@ class ViewerView(View):
         self.overlay_btn = tool_button("eye", "Show text boxes", shortcut="Ctrl+B",
                                        checkable=True, on_click=self._overlay_clicked)
         self.overlay_btn.setChecked(bool(win.state.ui("overlay_visible")))
-        self.rerun_btn = button("Re-run", "retry", accessible="Re-run with different settings",
+        self.rerun_btn = button("Re-run", accessible="Re-run with different settings",
                                 tooltip="Re-run with different settings")
         menu = QMenu(self.rerun_btn)
         menu.addAction("With the same settings", lambda: self.rerun(edit=False))
         menu.addAction("Change settings first…", lambda: self.rerun(edit=True))
         self.rerun_btn.setMenu(menu)
-        self.export_btn = button("Export…", "export", variant="primary",
+        self.rerun_btn.setStyleSheet("QPushButton { padding-right: 28px; }")
+        self.export_btn = button("Export…", variant="primary",
                                  shortcut=QKeySequence.StandardKey.Save,
                                  on_click=self.export, accessible="Export this document")
-        for w in (self.zoom_out, self.zoom_label, self.zoom_in, self.fit_btn, self.rotate_btn,
-                  self.overlay_btn):
-            tb.add_action(w)
-        sep = QFrame()
-        sep.setFixedWidth(8)
-        tb.add_action(sep)
         tb.add_action(self.rerun_btn)
         tb.add_action(self.export_btn)
-        tb.search.hide()
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.setObjectName("ViewerSplitter")
         self.splitter.setChildrenCollapsible(False)
-        self.body_layout.addWidget(self.splitter)
+        self.splitter.setHandleWidth(16)
+        page = QWidget()
+        vbox(page, (PAD_X, 0, PAD_X, PAD_X)).addWidget(self.splitter)
+        self.body_layout.addWidget(page)
 
         strip = QFrame()
         strip.setObjectName("ThumbStrip")
-        sl = vbox(strip, (8, 10, 8, 10), 6)
+        sl = vbox(strip, (0, 40, 0, 0), 6)
         self.thumbs = QListWidget()
         self.thumbs.setObjectName("ThumbList")
         self.thumbs.setAccessibleName("Pages")
@@ -323,40 +334,56 @@ class ViewerView(View):
         self.thumbs.setFlow(QListView.Flow.TopToBottom)
         self.thumbs.setWrapping(False)
         self.thumbs.setMovement(QListView.Movement.Static)
-        self.thumbs.setIconSize(QSize(96, 128))
+        self.thumbs.setIconSize(QSize(80, 108))
         self.thumbs.setSpacing(4)
         self.thumbs.setUniformItemSizes(True)
         self.thumbs.currentRowChanged.connect(self._thumb_changed)
         sl.addWidget(self.thumbs)
-        strip.setMinimumWidth(128)
-        strip.setMaximumWidth(170)
+        strip.setMinimumWidth(104)
+        strip.setMaximumWidth(140)
         self.splitter.addWidget(strip)
 
+        center = QWidget()
+        cl = vbox(center, (0, 0, 0, 0), 8)
+        tools = hbox(spacing=2)
+        for w in (self.zoom_out, self.zoom_label, self.zoom_in, self.fit_btn, self.rotate_btn):
+            tools.addWidget(w)
+        tools.addStretch(1)
+        self.overlay_label = label("Text boxes", "body")
+        tools.addWidget(self.overlay_label)
+        tools.addWidget(self.overlay_btn)
+        cl.addLayout(tools)
+        well = QFrame()
+        well.setProperty("role", "well")
+        wl = vbox(well, (3, 3, 3, 3))
         self.canvas = PageCanvas()
         self.canvas.wordHovered.connect(self._word_hovered)
         self.canvas.wordClicked.connect(self._word_clicked)
         self.canvas.zoomChanged.connect(lambda z: self.zoom_label.setText(f"{round(z * 100)}%"))
-        self.splitter.addWidget(self.canvas)
+        wl.addWidget(self.canvas)
+        cl.addWidget(well, 1)
+        self.splitter.addWidget(center)
 
-        right = QWidget()
-        right.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        right.setProperty("role", "inspector")
-        rl = vbox(right, (0, 8, 0, 0), 0)
+        right = Card(padding=16, spacing=0)
+        right.setObjectName("ResultsCard")
         self.tabs = QTabWidget()
+        self.tabs.setObjectName("ResultTabs")
+        self.tabs.setProperty("variant", "segmented")
         self.tabs.setDocumentMode(True)
         self.tabs.setAccessibleName("Results")
-        rl.addWidget(self.tabs)
+        self.tabs.tabBar().setExpanding(True)
+        right.add(self.tabs, 1)
 
         # Text tab
         text_tab = QWidget()
-        tl = vbox(text_tab, (12, 10, 12, 12), 8)
+        tl = vbox(text_tab, (0, 16, 0, 0), 12)
         bar = hbox(spacing=6)
         self.find = QLineEdit()
         self.find.setProperty("role", "search")
         self.find.setPlaceholderText("Find in text")
         self.find.setAccessibleName("Find in text")
         self.find.setToolTip(tip("Find in text", QKeySequence.StandardKey.Find))
-        self.find.returnPressed.connect(lambda: self.find_text(self.find.text()))
+        self.find.returnPressed.connect(self._find_enter)
         self.find.textChanged.connect(self._find_live)
         bar.addWidget(self.find, 1)
         self.find_prev = button("", "chevron-up", variant="ghost", size="sm",
@@ -367,13 +394,15 @@ class ViewerView(View):
                                 on_click=lambda: self.find_text(self.find.text()))
         bar.addWidget(self.find_prev)
         bar.addWidget(self.find_next)
-        self.copy_btn = button("", "copy", size="sm", tooltip="Copy all text",
-                               shortcut="Ctrl+Shift+C", on_click=self.copy_text)
+        self.copy_btn = CopyButton(lambda: self.full_text().replace("\f", ""), "Copy text",
+                                   accessible="Copy all text", tooltip="Copy all text",
+                                   shortcut="Ctrl+Shift+C",
+                                   on_copied=lambda _s: self.win.announce("Text copied"))
         bar.addWidget(self.copy_btn)
         tl.addLayout(bar)
         meta = hbox(spacing=6)
         self.conf_badge = badge("", "success")
-        self.engine_badge = badge("", "info")
+        self.engine_badge = badge("", "muted")
         self.edit_badge = badge("Edited", "warning")
         self.edit_badge.hide()
         self.warn_badge = badge("", "warning")
@@ -385,8 +414,7 @@ class ViewerView(View):
                                  accessible="Revert corrections on this page")
         self.revert_btn.hide()
         meta.addWidget(self.revert_btn)
-        self.save_btn = button("Save corrections", "check", size="sm",
-                               on_click=self.save_corrections)
+        self.save_btn = button("Save corrections", size="sm", on_click=self.save_corrections)
         self.save_btn.hide()
         meta.addWidget(self.save_btn)
         tl.addLayout(meta)
@@ -401,27 +429,33 @@ class ViewerView(View):
         self.tabs.addTab(text_tab, "Text")
 
         self.tables = TablesPane(self)
-        self.tabs.addTab(self.tables, "Tables")
+        tables_tab = QWidget()
+        vbox(tables_tab, (0, 16, 0, 0)).addWidget(self.tables)
+        self.tabs.addTab(tables_tab, "Tables")
         self.data = DataPane(self)
-        self.tabs.addTab(self.data, "Data")
+        data_tab = QWidget()
+        vbox(data_tab, (0, 16, 0, 0)).addWidget(self.data)
+        self.tabs.addTab(data_tab, "Data")
         self.json = QPlainTextEdit()
         self.json.setProperty("role", "code")
         self.json.setReadOnly(True)
         self.json.setAccessibleName("JSON")
         json_tab = QWidget()
-        jl = vbox(json_tab, (12, 12, 12, 12), 8)
+        jl = vbox(json_tab, (0, 16, 0, 0), 12)
         jb = hbox(spacing=6)
+        jb.addWidget(label("Full result as JSON", "body"))
         jb.addStretch(1)
-        jb.addWidget(button("Copy JSON", "copy", size="sm", on_click=self._copy_json))
+        jb.addWidget(CopyButton(lambda: self.json.toPlainText(), "Copy JSON",
+                                on_copied=lambda _s: self.win.announce("JSON copied")))
         jl.addLayout(jb)
         jl.addWidget(self.json, 1)
         self.tabs.addTab(json_tab, "JSON")
-        right.setMinimumWidth(340)
+        right.setMinimumWidth(360)
         self.splitter.addWidget(right)
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setStretchFactor(2, 0)
-        self.splitter.setSizes([140, 640, 420])
+        self.splitter.setSizes([120, 520, 480])
 
         for seq, fn in (("Ctrl+R", lambda: self.canvas.rotate_by(90)),
                         ("Alt+Left", self.go_back),
@@ -445,14 +479,12 @@ class ViewerView(View):
                  if w.confidence is not None]
         mean = sum(confs) / len(confs) if confs else None
         engines = sorted({p.engine for p in doc.pages if p.engine})
-        self.toolbar.set_title(doc.name, f"{doc.page_count} page"
+        self.header.set_title(doc.name, f"{doc.page_count} page"
                                f"{'s' if doc.page_count != 1 else ''}"
                                + (f" · {', '.join(engines)}" if engines else ""))
         self.conf_badge.setText(f"{round(mean * 100)}% confidence" if mean is not None
                                 else "Confidence unknown")
-        self.conf_badge.setProperty("tone", "success" if (mean or 0) >= 0.9 else "warning")
-        self.conf_badge.style().unpolish(self.conf_badge)
-        self.conf_badge.style().polish(self.conf_badge)
+        restyle(self.conf_badge, tone="success" if (mean or 0) >= 0.9 else "warning")
         self.engine_badge.setText(f"{doc.kind.value.upper()} · {doc.page_count} p")
         n_warn = len(result.warnings)
         self.warn_badge.setText(f"{n_warn} warning{'s' if n_warn != 1 else ''}")
@@ -463,13 +495,14 @@ class ViewerView(View):
         for p in doc.pages:
             it = QListWidgetItem(f"{p.index + 1}")
             it.setTextAlignment(Qt.AlignmentFlag.AlignHCenter)
-            it.setSizeHint(QSize(112, 156))
+            it.setSizeHint(QSize(96, 136))
             it.setToolTip(f"Page {p.index + 1}")
             self.thumbs.addItem(it)
             self.win.thumbs.get(self._page_source(p), self._page_raster_index(p), 128,
                                 lambda pm, it=it: self._set_thumb(it, pm))
         self.thumbs.blockSignals(False)
         self.thumbs.parentWidget().setVisible(doc.page_count > 1)
+        self.tabs.setCurrentIndex(0)
         self.data.set_entities(result.entities)
         self._load_json()
         self.page_index = -1
@@ -667,7 +700,8 @@ class ViewerView(View):
         doc = self.text.document()
         cur = QTextCursor(doc)
         fmt = QTextCharFormat()
-        fmt.setBackground(QColor(color("warning_subtle")))
+        fmt.setBackground(QColor(color("selection")))
+        fmt.setForeground(QColor(color("selection_text")))
         n = 0
         while n < 500:
             cur = doc.find(text, cur)
@@ -679,10 +713,13 @@ class ViewerView(View):
             sels.append(s)
             n += 1
         self.text.setExtraSelections(sels)
-        self.find.setProperty("invalid", "true" if n == 0 else "false")
-        self.find.style().unpolish(self.find)
-        self.find.style().polish(self.find)
+        restyle(self.find, invalid=n == 0)
         self.find.setAccessibleDescription(f"{n} match{'es' if n != 1 else ''}")
+
+    def _find_enter(self) -> None:
+        """Enter in the find field: next match, or the error shake when there is none."""
+        if not self.find_text(self.find.text()) and self.find.text():
+            motion.shake(self.find)
 
     def find_text(self, text: str, back: bool = False) -> bool:
         if not text:
@@ -699,12 +736,7 @@ class ViewerView(View):
         return found
 
     def copy_text(self) -> None:
-        QGuiApplication.clipboard().setText(self.full_text().replace("\f", ""))
-        self.win.toast("Text copied", "info", timeout_ms=2000)
-
-    def _copy_json(self) -> None:
-        QGuiApplication.clipboard().setText(self.json.toPlainText())
-        self.win.toast("JSON copied", "info", timeout_ms=2000)
+        self.copy_btn.copy()
 
     # ---------------------------------------------------------------- actions
     def go_back(self) -> None:

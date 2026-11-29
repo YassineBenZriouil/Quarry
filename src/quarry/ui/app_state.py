@@ -28,6 +28,7 @@ UI_DEFAULTS: dict[str, Any] = {
     "parallel_jobs": 1,
     "cache_enabled": True,
     "sidebar_collapsed": False,
+    "sidebar_groups_collapsed": [],
     "library_view": "grid",
     "library_sort": "newest",
     "name_template": "{name}",

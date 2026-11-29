@@ -9,11 +9,11 @@
 
 Text, tables and data from any image or PDF, on your own machine.
 
-![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-1F1C18?style=flat-square)
-![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20(Apple%20silicon%20%26%20Intel)-1F1C18?style=flat-square)
-![Python 3.12](https://img.shields.io/badge/Python-3.12-A3471A?style=flat-square)
-![Qt 6 / PySide6](https://img.shields.io/badge/UI-PySide6%20(Qt%206)-A3471A?style=flat-square)
-![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-8F877B?style=flat-square)
+![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-1d1d1f?style=flat-square)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B%20(Apple%20silicon%20%26%20Intel)-1d1d1f?style=flat-square)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-1d1d1f?style=flat-square)
+![Qt 6 / PySide6](https://img.shields.io/badge/UI-PySide6%20(Qt%206)-1d1d1f?style=flat-square)
+![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-8a8a8a?style=flat-square)
 
 [Features](#features) ·
 [Install](#install) ·
@@ -31,7 +31,7 @@ Text, tables and data from any image or PDF, on your own machine.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/dark-home.png">
-  <img src="docs/media/light-home.png" alt="Quarry's Import view: a drop zone, three staged files, quick presets and the job setup panel" width="900">
+  <img src="docs/media/light-home.png" alt="Quarry's Import page: the sidebar on the left, an 'Import' headline, a drop zone with three staged files, a preset switch, job settings cards and the primary Extract button" width="900">
 </picture>
 
 </div>
@@ -74,35 +74,46 @@ of screenshots into one `extracted_text.txt`. That workflow still works:
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/media/dark-viewer.png">
-        <img src="docs/media/light-viewer.png" alt="Document viewer with word boxes over an invoice and the recognized text beside it">
+        <img src="docs/media/light-viewer.png" alt="Document viewer: an invoice with monochrome word boxes, low-confidence words dotted in red, and the recognized text in a card beside it">
       </picture>
       <p align="center"><sub>Viewer: word boxes styled by confidence, editable text</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/media/light-viewer-tables.png" alt="Tables tab showing a detected 4-column invoice table">
-      <p align="center"><sub>Detected tables, ready to copy or export</sub></p>
+      <img src="docs/media/dark-viewer-real.png" alt="Viewer in the dark theme showing a generated invoice image recognised by Tesseract, with word boxes and the extracted text">
+      <p align="center"><sub>A real Tesseract run on a generated invoice</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/media/light-library-search.png" alt="Library search for 'total' with highlighted snippets, filters and tags">
-      <p align="center"><sub>Library: full-text search across everything you've processed</sub></p>
+      <img src="docs/media/light-viewer-tables.png" alt="Tables tab with a detected 4-column invoice table, uppercase column headers and hairline rows">
+      <p align="center"><sub>Detected tables, ready to copy or export</sub></p>
     </td>
     <td width="50%">
-      <img src="docs/media/light-queue.png" alt="Queue with six files: done, running and queued, with progress bars">
+      <img src="docs/media/light-library-search.png" alt="Library page searching for 'total': list view rows with highlighted snippets, a Grid/List switch, filters and tags">
+      <p align="center"><sub>Library: full-text search across everything you've processed</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/media/light-queue.png" alt="Queue page with six files in a card: done, running and queued, with grey status chips and thin black progress bars">
       <p align="center"><sub>Queue: progress, ETA, pause, reorder and retry</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/media/dark-settings.png" alt="Settings in the dark theme: uppercase row labels on the left, controls on the right, hairline rows and the Display and OCR sections">
+      <p align="center"><sub>Settings: labelled rows, grouped in sections</sub></p>
     </td>
   </tr>
   <tr>
     <td colspan="2" align="center">
-      <img src="docs/media/light-export.png" alt="Export dialog with nine formats, destination and file name template" width="420">
+      <img src="docs/media/light-export.png" alt="Export dialog with a title and close button, nine formats, destination and file name template, and Cancel and Export buttons" width="420">
       <p align="center"><sub>Export: pick several formats at once, with name templates</sub></p>
     </td>
   </tr>
 </table>
 
-The screenshots use the built-in demo data (`QUARRY_FAKE_SERVICES=1`, see
-[Development](#development)).
+All screenshots except `dark-viewer-real.png` use the built-in demo data
+(`QUARRY_FAKE_SERVICES=1`, see [Development](#development)). `dark-viewer-real.png` is a
+real Tesseract run on a generated invoice image.
 
 ## Features
 
@@ -157,6 +168,31 @@ The screenshots use the built-in demo data (`QUARRY_FAKE_SERVICES=1`, see
   `{index}`), and an overwrite, rename or skip policy.
 - A full **command line** for scripts and servers, with JSON progress output and
   documented exit codes.
+
+### Interface
+
+Quarry uses the ybz design system, the same one as Life Toolbox and FlipClock: black and
+white, flat, no shadows and no brand colour. The only colour is red (`#ff3b30`), and it
+always means an error. Dark is the default; light and Auto (follow the OS) are a click
+away.
+
+- A 200 px sidebar with the **QUARRY** wordmark, a search field whose ⌘K / Ctrl+K pill
+  opens the command palette, and collapsible groups: **EXTRACT** (Import, Queue),
+  **LIBRARY** (Library, History) and **RECENT**. Settings, the theme toggle and the
+  version sit at the bottom.
+- Every view is a page with a bold 32 px headline and its content in cards with uppercase
+  field labels. Each screen has one primary action, a white button in dark mode and a
+  black one in light mode.
+- Segmented switches for presets, grid or list view, and the Dark / Light / Auto theme.
+- Settings is a single list of rows, uppercase labels on the left and controls on the
+  right, in sections: Display, OCR, Processing, Library, Privacy and About.
+- Dialogs have a title, a close button (×), and Cancel next to the primary action.
+- The OCR overlay is monochrome: solid, dashed and dotted strokes show confidence, and
+  low-confidence words are dotted in red.
+- No entrance animations. An invalid input shakes briefly. Motion is turned off when you
+  ask for reduced motion, either in Settings or in the OS.
+
+The tokens, type scale and Qt mapping are in the [brand guide](docs/brand.md).
 
 ### Private by design
 
@@ -267,8 +303,8 @@ download the model unless model downloads are turned on.
 1. Start Quarry with `uv run quarry-gui` (or `quarry-gui` after a global install).
 2. Drop images, PDFs or folders on the **Import** view, or paste a screenshot with
    Ctrl/⌘+V.
-3. Pick a preset, or adjust the **Job setup** panel: engine, languages, PDF mode, image
-   clean-up, tables, data extraction and output formats.
+3. Pick a preset in the preset switch, or adjust the job settings cards below it: engine,
+   languages, PDF mode, image clean-up, tables, data extraction and output formats.
 4. Click **Extract** (Ctrl/⌘+Enter). The **Queue** shows progress for each file.
 5. Open a finished file in the viewer to check the text, tables and data, fix any
    mistakes, then **Export** (Ctrl/⌘+E).
@@ -519,9 +555,13 @@ threading model. The main decisions are recorded as ADRs:
 | [0005](docs/adr/0005-sqlite-fts5-library.md) | Local library in SQLite with FTS5 |
 | [0006](docs/adr/0006-local-first-privacy.md) | Local-first and private by default |
 | [0007](docs/adr/0007-cross-platform-and-distribution.md) | Cross-platform support and distribution |
+| [0008](docs/adr/0008-integration-decisions.md) | Integration decisions: corrections, rule removal, field templates, Classic |
+| [0009](docs/adr/0009-packaging.md) | Packaging details |
+| [0010](docs/adr/0010-ybz-design-system.md) | UI built on the ybz design system, shared with Life Toolbox and FlipClock |
 
-The full documentation index is at [docs/README.md](docs/README.md). Design tokens and
-logo rules are in the [brand guide](docs/brand.md).
+The full documentation index is at [docs/README.md](docs/README.md). How Quarry applies the
+ybz design system (tokens, type, Qt mapping) and the logo rules are in the
+[brand guide](docs/brand.md).
 
 ## Development
 

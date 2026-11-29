@@ -1,4 +1,8 @@
-"""Crash handling: log uncaught exceptions to a file and show a calm dialog."""
+"""Crash handling: log uncaught exceptions to a file and show a calm dialog.
+
+The dialog is a FlipClock-style sheet: what happened, that files are safe, the
+technical details folded away, and Show log / Copy report / Close in the footer.
+"""
 
 from __future__ import annotations
 
@@ -10,8 +14,7 @@ from pathlib import Path
 from types import TracebackType
 
 from PySide6.QtCore import QTimer
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QPlainTextEdit
 
 from quarry.core import platform
 from quarry.core import settings as core_settings
@@ -42,22 +45,35 @@ def show_crash_dialog(text: str, log_path: Path | None) -> None:
         return
     _showing = True
     try:
-        box = QMessageBox()
-        box.setIcon(QMessageBox.Icon.Critical)
-        box.setWindowTitle("Quarry hit a problem")
-        box.setText("Something went wrong inside Quarry. Your files are safe.")
-        box.setInformativeText(
+        from quarry.ui.dialogs.sheet import Sheet
+        from quarry.ui.widgets.common import CopyButton, button, label
+
+        dlg = Sheet(QApplication.activeWindow(), "Quarry hit a problem", width=520)
+        dlg.body.addWidget(label("Something went wrong inside Quarry. Your files are safe.",
+                                 "value", wrap=True))
+        dlg.body.addWidget(label(
             "You can keep working. If it happens again, copy the report and include it "
-            "when you ask for help." + (f"\n\nLog: {log_path}" if log_path else ""))
-        box.setDetailedText(text)
-        copy = box.addButton("Copy report", QMessageBox.ButtonRole.ActionRole)
-        show = box.addButton("Show log", QMessageBox.ButtonRole.ActionRole) if log_path else None
-        box.addButton(QMessageBox.StandardButton.Close)
-        box.exec()
-        if box.clickedButton() is copy:
-            QGuiApplication.clipboard().setText(text)
-        elif show is not None and box.clickedButton() is show and log_path is not None:
-            platform.open_in_file_manager(log_path)
+            "when you ask for help." + (f"\n\nLog: {log_path}" if log_path else ""),
+            "body", wrap=True, selectable=True))
+        details = QPlainTextEdit(text)
+        details.setProperty("role", "code")
+        details.setReadOnly(True)
+        details.setAccessibleName("Technical details")
+        details.setMinimumHeight(160)
+        details.hide()
+        toggle = button("Show details", variant="ghost", size="sm", checkable=True)
+        toggle.toggled.connect(lambda on: (details.setVisible(on), toggle.setText(
+            "Hide details" if on else "Show details"), dlg.adjustSize()))
+        dlg.body.addWidget(toggle)
+        dlg.body.addWidget(details)
+        if log_path is not None:
+            dlg.footer.addWidget(button("Show log", variant="ghost",
+                                        on_click=lambda: platform.open_in_file_manager(
+                                            log_path)))
+        dlg.footer.addStretch(1)
+        dlg.footer.addWidget(CopyButton(lambda: text, "Copy report", size=None))
+        dlg.add_primary("Close")
+        dlg.exec()
     finally:
         _showing = False
 

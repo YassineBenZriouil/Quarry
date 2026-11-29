@@ -1,4 +1,10 @@
-"""Home / Import: drop zone, staged files, quick presets, recent documents, onboarding."""
+"""Import: drop zone, staged files, preset switch, recent documents, onboarding.
+
+Two calm, left-aligned columns under the "Import" headline. Left: the dashed drop
+zone, the staged files card (LTB Result rows with hairlines), the PRESET segmented
+switch and recent documents. Right: the job settings cards (``JobSetupPanel``). The
+one primary action, "Extract N files", sits in the page header.
+"""
 
 from __future__ import annotations
 
@@ -10,24 +16,23 @@ from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
-    QGridLayout,
     QLabel,
     QScrollArea,
-    QSizePolicy,
     QSplitter,
     QWidget,
 )
 
 from quarry.core import platform
 from quarry.ui.app_state import bind_icon
-from quarry.ui.presets import PRESETS, JobPreset
+from quarry.ui.presets import PRESETS, JobPreset, preset
 from quarry.ui.services import LibraryEntry
-from quarry.ui.theme import restyle
-from quarry.ui.views.base import View
+from quarry.ui.views.base import PAD_X, View, scroll_column
 from quarry.ui.views.inspector import JobSetupPanel
 from quarry.ui.widgets.common import (
+    ICON_IDLE,
+    Card,
     ClickableFrame,
-    IconTile,
+    Segmented,
     button,
     hbox,
     human_size,
@@ -41,44 +46,24 @@ if TYPE_CHECKING:
 
 WINDOWS_TESSERACT_URL = "https://github.com/UB-Mannheim/tesseract/wiki"
 
-
-class PresetCard(ClickableFrame):
-    def __init__(self, p: JobPreset) -> None:
-        super().__init__()
-        self.preset = p
-        self.setObjectName("PresetCard")
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAccessibleName(f"Preset: {p.title}")
-        self.setAccessibleDescription(p.description)
-        self.setToolTip(p.description)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        lay = hbox(self, (12, 10, 12, 10), 10)
-        self.tile = IconTile(p.icon, 32, 16, "accent")
-        lay.addWidget(self.tile)
-        col = vbox(spacing=1)
-        col.addWidget(label(p.title, "body"))
-        d = label(p.description, "caption", wrap=True)
-        d.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        d.setMinimumHeight(d.fontMetrics().height() * 2)
-        col.addWidget(d)
-        lay.addLayout(col, 1)
-        self.setMinimumHeight(60)
-
-    def set_selected(self, on: bool) -> None:
-        restyle(self, selected=on)
+#: Short labels for the PRESET switch (the full titles are in the descriptions).
+PRESET_SHORT = {"quick": "Text", "searchable": "Searchable PDF", "tables": "Tables",
+                "receipts": "Receipts", "handwriting": "Handwriting"}
 
 
 class StagedRow(QFrame):
+    """One staged file: icon, name (text_2), size (text_4), remove ×; hairline below."""
+
     def __init__(self, path: Path, on_remove: object) -> None:
         super().__init__()
-        lay = hbox(self, (4, 2, 0, 2), 8)
+        self.setObjectName("StagedRow")
+        lay = hbox(self, (0, 8, 0, 8), 10)
         ic = QLabel()
         icon_name = "pdf" if path.suffix.lower() == ".pdf" else (
             "folder" if path.is_dir() else "image")
-        bind_icon(ic, icon_name, "text_muted", 16, setter=lambda i: ic.setPixmap(i.pixmap(16, 16)))
+        bind_icon(ic, icon_name, ICON_IDLE, 16, setter=lambda i: ic.setPixmap(i.pixmap(16, 16)))
         lay.addWidget(ic)
-        name = label(path.name, "body")
+        name = label(path.name, "value")
         name.setToolTip(str(path))
         lay.addWidget(name, 1)
         size = ""
@@ -87,7 +72,7 @@ class StagedRow(QFrame):
                 size = human_size(path.stat().st_size)
         except OSError:
             pass
-        lay.addWidget(label(size or path.suffix.upper().lstrip("."), "caption"))
+        lay.addWidget(label(size or path.suffix.upper().lstrip(".") or "Folder", "body"))
         rm = button("", "close", variant="ghost", size="sm", tooltip=f"Remove {path.name}",
                     on_click=on_remove)  # type: ignore[arg-type]
         lay.addWidget(rm)
@@ -102,17 +87,18 @@ class RecentCard(ClickableFrame):
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(f"Open {entry.title}")
-        self.setFixedWidth(148)
-        lay = vbox(self, (8, 8, 8, 10), 6)
+        self.setFixedWidth(156)
+        lay = vbox(self, (10, 10, 10, 12), 6)
         self.thumb = QLabel()
-        self.thumb.setFixedSize(130, 100)
+        self.thumb.setFixedSize(134, 96)
         self.thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.thumb.setStyleSheet("background: transparent;")
+        self.thumb.setProperty("role", "well")
         lay.addWidget(self.thumb)
-        t = label(entry.title, "body")
+        lay.addSpacing(2)
+        t = label(entry.title, "value")
         t.setToolTip(entry.title)
         fm = t.fontMetrics()
-        t.setText(fm.elidedText(entry.title, Qt.TextElideMode.ElideMiddle, 128))
+        t.setText(fm.elidedText(entry.title, Qt.TextElideMode.ElideMiddle, 134))
         lay.addWidget(t)
         lay.addWidget(label(entry.created_at.strftime("%d %b") + f" · {entry.page_count} p",
                             "caption"))
@@ -124,26 +110,23 @@ class RecentCard(ClickableFrame):
         if pm.isNull():
             return
         # crop the top of the page: the interesting part of most documents
-        w = self.thumb.width()
-        scaled = pm.scaledToWidth(int(w * pm.devicePixelRatio()),
-                                  Qt.TransformationMode.SmoothTransformation)
-        scaled.setDevicePixelRatio(pm.devicePixelRatio())
-        h = int(self.thumb.height() * pm.devicePixelRatio())
+        w = self.thumb.width() - 16
+        dpr = pm.devicePixelRatio()
+        scaled = pm.scaledToWidth(int(w * dpr), Qt.TransformationMode.SmoothTransformation)
+        scaled.setDevicePixelRatio(dpr)
+        h = int((self.thumb.height() - 8) * dpr)
         self.thumb.setPixmap(scaled.copy(0, 0, scaled.width(), min(h, scaled.height())))
+        self.thumb.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
 
 
-class OnboardingCard(QFrame):
+class OnboardingCard(Card):
     """Shown when Tesseract is missing: platform-specific fix plus a neural fallback."""
 
     def __init__(self, win: MainWindow) -> None:
-        super().__init__()
+        super().__init__("Tesseract")
         self.win = win
-        self.setProperty("role", "card")
         self.setAccessibleName("Tesseract is not installed")
-        lay = hbox(self, (16, 16, 16, 16), 14)
-        lay.addWidget(IconTile("warning", 40, 20, "warning"), 0, Qt.AlignmentFlag.AlignTop)
-        col = vbox(spacing=6)
-        col.addWidget(label("Tesseract isn't installed", "title"))
+        self.add(label("Tesseract isn't installed", "title"))
         if platform.IS_WINDOWS:
             body = ("Quarry uses Tesseract for the most accurate printed text. Install it with "
                     "the Windows installer, then come back here. If you installed it somewhere "
@@ -154,29 +137,26 @@ class OnboardingCard(QFrame):
         else:
             body = ("Quarry uses Tesseract for the most accurate printed text. Install the "
                     "tesseract-ocr package with your package manager, then click Check again.")
-        col.addWidget(label(body, "muted", wrap=True))
+        self.add(label(body, "body", wrap=True))
         if platform.IS_MAC:
             cmd = label("brew install tesseract tesseract-lang", "mono", selectable=True)
             cmd.setProperty("role", "kbd")
             cmd.setAccessibleName("Command: brew install tesseract tesseract-lang")
-            col.addWidget(cmd, 0, Qt.AlignmentFlag.AlignLeft)
+            self.add(cmd)
+            self.body.setAlignment(cmd, Qt.AlignmentFlag.AlignLeft)
         row = hbox(spacing=8)
         if platform.IS_WINDOWS:
-            row.addWidget(button("Download installer", "globe", variant="primary",
-                                 on_click=lambda: QDesktopServices.openUrl(
-                                     QUrl(WINDOWS_TESSERACT_URL))))
-            row.addWidget(button("Locate tesseract.exe…", "folder", on_click=self._locate))
+            row.addWidget(button("Download installer", on_click=lambda: QDesktopServices.openUrl(
+                QUrl(WINDOWS_TESSERACT_URL))))
+            row.addWidget(button("Locate tesseract.exe…", on_click=self._locate))
+            row.addWidget(button("Check again", on_click=win.refresh_environment))
         else:
-            row.addWidget(button("Check again", "retry", variant="primary",
-                                 on_click=win.refresh_environment))
-            row.addWidget(button("Locate tesseract…", "folder", on_click=self._locate))
-        if platform.IS_WINDOWS:
-            row.addWidget(button("Check again", "retry", on_click=win.refresh_environment))
+            row.addWidget(button("Check again", on_click=win.refresh_environment))
+            row.addWidget(button("Locate tesseract…", on_click=self._locate))
         row.addWidget(button("Use neural engine instead", variant="ghost",
                              on_click=self._use_neural))
         row.addStretch(1)
-        col.addLayout(row)
-        lay.addLayout(col, 1)
+        self.add(row)
 
     def _locate(self) -> None:
         filt = "tesseract.exe (tesseract.exe)" if platform.IS_WINDOWS else "All files (*)"
@@ -207,25 +187,15 @@ class HomeView(View):
     def __init__(self, win: MainWindow) -> None:
         super().__init__(win, "Import", "Add images or PDFs to extract text")
         self.staged: list[Path] = []
-        self.toolbar.add_action(button("Add files…", "add", on_click=win.add_files_dialog,
-                                       shortcut="Ctrl+O", accessible="Add files"))
-        self.toolbar.add_action(button("Add folder…", "folder", on_click=win.add_folder_dialog,
-                                       shortcut="Ctrl+Shift+O", accessible="Add folder"))
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.setObjectName("HomeSplitter")
         self.splitter.setChildrenCollapsible(False)
+        self.splitter.setHandleWidth(1)
         self.body_layout.addWidget(self.splitter)
 
-        scroll = QScrollArea()
-        scroll.setObjectName("ViewScroll")
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        content = QWidget()
+        scroll, col, content = scroll_column(None, (PAD_X, 0, 12, PAD_X), 16)
         self.content = content
-        col = vbox(content, (28, 24, 28, 28), 20)
-        scroll.setWidget(content)
         self.splitter.addWidget(scroll)
 
         self.onboarding = OnboardingCard(win)
@@ -238,48 +208,40 @@ class HomeView(View):
         self.drop.addFolderRequested.connect(win.add_folder_dialog)
         col.addWidget(self.drop)
 
-        # staged files
-        self.staged_box = QFrame()
-        self.staged_box.setProperty("role", "card")
-        sb = vbox(self.staged_box, (16, 12, 12, 12), 6)
-        head = hbox(spacing=8)
-        self.staged_title = label("Ready to extract", "title")
-        head.addWidget(self.staged_title)
-        head.addStretch(1)
-        head.addWidget(button("Clear", variant="ghost", size="sm", on_click=self.clear_staged,
-                              accessible="Clear the list of files"))
-        sb.addLayout(head)
-        self.staged_list = vbox(spacing=2)
-        sb.addLayout(self.staged_list)
-        self.staged_more = label("", "caption")
-        sb.addWidget(self.staged_more)
+        # staged files (LTB Result card)
+        self.staged_box = Card("Files", padding=24, spacing=4)
+        self.staged_title = self.staged_box.title_label
+        self.staged_box.head.addWidget(button(
+            "Clear", variant="ghost", size="sm", on_click=self.clear_staged,
+            accessible="Clear the list of files"))
+        self.staged_box.body.addSpacing(4)
+        self.staged_list = vbox(spacing=0)
+        self.staged_box.add(self.staged_list)
+        self.staged_more = label("", "body")
+        self.staged_box.add(self.staged_more)
         col.addWidget(self.staged_box)
         self.staged_box.hide()
 
-        # presets
-        col.addWidget(label("Start from a preset", "overline"))
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(10)
-        self.preset_grid = grid
-        self._preset_cols = 0
-        self.preset_cards: list[PresetCard] = []
-        for p in PRESETS:
-            card = PresetCard(p)
-            card.clicked.connect(lambda p=p: self.choose_preset(p))
-            self.preset_cards.append(card)
-        self._reflow_presets(3)
-        col.addLayout(grid)
+        # preset switch (LTB TabSwitcher)
+        self.preset_card = Card("Preset")
+        self.preset_switch = Segmented([(p.id, PRESET_SHORT.get(p.id, p.title)) for p in PRESETS],
+                                       expand=True, accessible="Preset")
+        self.preset_switch.changed.connect(lambda pid: self.choose_preset(preset(pid)))
+        self.preset_card.add(self.preset_switch)
+        self.preset_hint = label("", "body", wrap=True)
+        self.preset_card.add(self.preset_hint)
+        col.addWidget(self.preset_card)
 
         # recent documents
+        col.addSpacing(8)
         head = hbox(spacing=8)
-        head.addWidget(label("Recent documents", "overline"))
+        head.addWidget(label("Recent documents", "label"))
         head.addStretch(1)
         self.see_all = button("Open library", variant="ghost", size="sm",
                               on_click=lambda: win.navigate("library"))
         head.addWidget(self.see_all)
         col.addLayout(head)
-        self.recent_row = hbox(spacing=10)
+        self.recent_row = hbox(spacing=12)
         inner = QWidget()
         inner.setLayout(self.recent_row)
         self.recent_wrap = QScrollArea()
@@ -288,10 +250,10 @@ class HomeView(View):
         self.recent_wrap.setWidgetResizable(True)
         self.recent_wrap.setFrameShape(QFrame.Shape.NoFrame)
         self.recent_wrap.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.recent_wrap.setFixedHeight(196)
+        self.recent_wrap.setFixedHeight(190)
         col.addWidget(self.recent_wrap)
         self.recent_empty = label("Documents you extract and save to the library show up here.",
-                                  "muted", wrap=True)
+                                  "body", wrap=True)
         col.addWidget(self.recent_empty)
         col.addStretch(1)
         privacy = label("Runs on this computer. Nothing is uploaded.", "caption")
@@ -299,29 +261,22 @@ class HomeView(View):
 
         self.inspector = JobSetupPanel(win)
         self.inspector.startRequested.connect(self.start)
+        self.inspector.changed.connect(self._sync_header)
         self.splitter.addWidget(self.inspector)
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 0)
-        self.splitter.setSizes([760, 360])
+        self.splitter.setSizes([720, 420])
+        self.toolbar.add_action(self.inspector.start)
         self._sync_preset_cards()
+        self._sync_header()
         self.shortcut("Ctrl+Return", self.start)
         self.shortcut("Ctrl+Enter", self.start)
 
-    def _reflow_presets(self, cols: int) -> None:
-        if cols == self._preset_cols:
-            return
-        self._preset_cols = cols
-        for c in self.preset_cards:
-            self.preset_grid.removeWidget(c)
-        for i, c in enumerate(self.preset_cards):
-            self.preset_grid.addWidget(c, i // cols, i % cols)
-        for i in range(3):
-            self.preset_grid.setColumnStretch(i, 1 if i < cols else 0)
-
-    def resizeEvent(self, e: object) -> None:  # noqa: N802
-        super().resizeEvent(e)  # type: ignore[arg-type]
-        w = self.content.width()
-        self._reflow_presets(3 if w >= 820 else 2 if w >= 480 else 1)
+    def _sync_header(self) -> None:
+        if self.staged:
+            self.header.set_subtitle(self.inspector.summary.text())
+        else:
+            self.header.set_subtitle("Add images or PDFs to extract text")
 
     # ---------------------------------------------------------------- staged files
     def stage(self, paths: list[Path]) -> None:
@@ -347,24 +302,32 @@ class HomeView(View):
             w = it.widget()
             if w is not None:
                 w.deleteLater()
-        for p in self.staged[:6]:
-            self.staged_list.addWidget(StagedRow(p, lambda p=p: self.unstage(p)))
+        shown = self.staged[:6]
+        for i, p in enumerate(shown):
+            row = StagedRow(p, lambda p=p: self.unstage(p))
+            row.setProperty("last", "true" if i == len(shown) - 1 else "false")
+            self.staged_list.addWidget(row)
         extra = len(self.staged) - 6
         self.staged_more.setText(f"and {extra} more" if extra > 0 else "")
         self.staged_more.setVisible(extra > 0)
         n = len(self.staged)
-        self.staged_title.setText(f"Ready to extract · {n} item{'s' if n != 1 else ''}")
+        if self.staged_title is not None:
+            self.staged_title.setText(f"Files · {n}")
+        self.staged_box.setAccessibleName(f"Ready to extract, {n} item{'s' if n != 1 else ''}")
         self.staged_box.setVisible(bool(self.staged))
         self.inspector.set_files(self.staged)
+        self._sync_header()
 
     # ---------------------------------------------------------------- presets / start
     def choose_preset(self, p: JobPreset) -> None:
-        self.inspector.apply_preset(p)
+        if p.id != self.inspector.current_preset:
+            self.inspector.apply_preset(p)
         self._sync_preset_cards()
 
     def _sync_preset_cards(self) -> None:
-        for c in self.preset_cards:
-            c.set_selected(c.preset.id == self.inspector.current_preset)
+        pid = self.inspector.current_preset
+        self.preset_switch.set_value(pid)
+        self.preset_hint.setText(f"{preset(pid).title}. {preset(pid).description}.")
 
     def start(self) -> None:
         if not self.staged:
@@ -401,4 +364,3 @@ class HomeView(View):
 
     def focus_target(self) -> QWidget | None:
         return self.drop
-

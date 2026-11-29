@@ -10,7 +10,7 @@ built this way.
 |---|---|
 | [Architecture](architecture.md) | Layers, module map, data flow, threading model, public contracts, cross-platform rules and testing. Read this before changing code. |
 | [Research](research.md) | Survey of OCR engines, PDF, layout, table and extraction tools: what Quarry uses now and what it may adopt later. |
-| [Brand guide](brand.md) | Name, voice, logo, colour tokens (with WCAG contrast checks), typography, spacing, motion and icons. |
+| [Brand guide](brand.md) | How Quarry applies the ybz design system (shared with Life Toolbox and FlipClock): name, voice, logo, colour tokens with WCAG contrast checks and known exceptions, typography, spacing, motion, icons and the Qt mapping. |
 
 ## Architecture decision records
 
@@ -23,6 +23,9 @@ built this way.
 | [0005](adr/0005-sqlite-fts5-library.md) | Local library in SQLite with FTS5 |
 | [0006](adr/0006-local-first-privacy.md) | Local-first and private by default |
 | [0007](adr/0007-cross-platform-and-distribution.md) | Cross-platform support and distribution |
+| [0008](adr/0008-integration-decisions.md) | Integration decisions: corrections, rule removal, field templates, Classic |
+| [0009](adr/0009-packaging.md) | Packaging details |
+| [0010](adr/0010-ybz-design-system.md) | UI built on the ybz design system, shared with Life Toolbox and FlipClock |
 
 ## Building and releasing
 

@@ -1,11 +1,17 @@
-"""Queue: per-file rows with thumbnails, state chips, progress, ETA and actions."""
+"""Queue: per-file rows with thumbnails, state chips, progress, ETA and actions.
+
+Under the "Queue" headline: a summary card (LTB Result: "4 of 6 finished", percent,
+6 px progress) and one card holding the rows, separated by hairlines. State chips
+are neutral badges; Failed has a red border. A failed row shows an error well:
+legible copy beside a red border and icon.
+"""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QGuiApplication, QKeyEvent, QPixmap
+from PySide6.QtGui import QKeyEvent, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
@@ -18,8 +24,11 @@ from PySide6.QtWidgets import (
 
 from quarry.ui.app_state import bind_icon
 from quarry.ui.theme import restyle
-from quarry.ui.views.base import View
+from quarry.ui.views.base import PAD_X, View
 from quarry.ui.widgets.common import (
+    ICON_IDLE,
+    Card,
+    CopyButton,
     EmptyState,
     SmoothProgress,
     StatusChip,
@@ -43,21 +52,21 @@ class QueueRow(QFrame):
         self.view = view
         self.item_id = item.id
         self.setObjectName("QueueRow")
-        lay = vbox(self, (10, 10, 12, 10), 8)
-        top = hbox(spacing=10)
+        lay = vbox(self, (8, 12, 8, 12), 10)
+        top = hbox(spacing=12)
         grip = QLabel()
         grip.setToolTip("Drag to reorder (or Alt+Up / Alt+Down)")
-        bind_icon(grip, "drag-handle", "text_muted", 16,
+        bind_icon(grip, "drag-handle", ICON_IDLE, 16,
                   setter=lambda i: grip.setPixmap(i.pixmap(16, 16)))
         grip.setCursor(Qt.CursorShape.OpenHandCursor)
         top.addWidget(grip)
         self.thumb = QLabel()
-        self.thumb.setFixedSize(40, 52)
+        self.thumb.setFixedSize(36, 48)
         self.thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
         top.addWidget(self.thumb)
-        mid = vbox(spacing=4)
-        line1 = hbox(spacing=8)
-        self.name = label(item.name, "body")
+        mid = vbox(spacing=6)
+        line1 = hbox(spacing=10)
+        self.name = label(item.name, "value")
         self.name.setToolTip(str(item.path))
         line1.addWidget(self.name, 1)
         self.eta = label("", "caption")
@@ -90,16 +99,20 @@ class QueueRow(QFrame):
 
         self.error = QFrame()
         self.error.setObjectName("ErrorWell")
-        el = vbox(self.error, (10, 8, 10, 8), 4)
-        er = hbox(spacing=8)
-        self.error_text = label("", wrap=True, selectable=True)
+        el = vbox(self.error, (12, 8, 8, 8), 4)
+        er = hbox(spacing=10)
+        err_icon = QLabel()
+        bind_icon(err_icon, "error", "error", 16,
+                  setter=lambda i: err_icon.setPixmap(i.pixmap(16, 16)))
+        er.addWidget(err_icon, 0, Qt.AlignmentFlag.AlignTop)
+        self.error_text = label("", tone="danger", wrap=True, selectable=True)
         er.addWidget(self.error_text, 1)
         self.btn_details = button("Details", variant="ghost", size="sm", checkable=True,
                                   accessible="Show error details")
         self.btn_details.toggled.connect(self._toggle_details)
         er.addWidget(self.btn_details)
-        self.btn_copy = button("", "copy", variant="ghost", size="sm",
-                               tooltip="Copy error report", on_click=self._copy_error)
+        self.btn_copy = CopyButton(self._error_report, accessible="Copy error report",
+                                   tooltip="Copy error report")
         er.addWidget(self.btn_copy)
         el.addLayout(er)
         self.details = label("", "mono", wrap=True, selectable=True)
@@ -114,12 +127,11 @@ class QueueRow(QFrame):
         self.details.setVisible(on)
         self.view.resize_rows()
 
-    def _copy_error(self) -> None:
+    def _error_report(self) -> str:
         it = self.view.win.queue.get(self.item_id)
-        if it is not None:
-            QGuiApplication.clipboard().setText(
-                f"{it.path}\n{it.error or ''}\n\n{it.detail or ''}".strip())
-            self.view.win.toast("Error report copied", "info", timeout_ms=2500)
+        if it is None:
+            return ""
+        return f"{it.path}\n{it.error or ''}\n\n{it.detail or ''}".strip()
 
     def _set_thumb(self, pm: QPixmap) -> None:
         if not pm.isNull():
@@ -146,7 +158,8 @@ class QueueRow(QFrame):
         st = it.status
         self.btn_open.setVisible(st == "done")
         self.btn_hold.setVisible(st in ("queued", "held"))
-        bind_icon(self.btn_hold, "play" if st == "held" else "pause", "text", 16)
+        bind_icon(self.btn_hold, "play" if st == "held" else "pause", "text_muted", 16,
+                  active_role="text")
         self.btn_hold.setToolTip("Resume this file" if st == "held" else "Hold this file")
         self.btn_hold.setAccessibleName(self.btn_hold.toolTip())
         self.btn_retry.setVisible(st in ("failed", "cancelled"))
@@ -170,16 +183,14 @@ class QueueList(QListWidget):
     def __init__(self, view: QueueView) -> None:
         super().__init__()
         self.view = view
+        self.setObjectName("QueueList")
         self.setAccessibleName("Queue")
         self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.setSpacing(4)
+        self.setSpacing(0)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setStyleSheet("QListWidget { background: transparent; border: none; }"
-                           "QListWidget::item, QListWidget::item:selected,"
-                           "QListWidget::item:hover { background: transparent; border: none; }")
         self.model().rowsMoved.connect(lambda *_: view.sync_order())
 
     def keyPressEvent(self, e: QKeyEvent) -> None:  # noqa: N802
@@ -208,47 +219,56 @@ class QueueView(View):
         q = win.queue
         self.rows: dict[str, QueueRow] = {}
         self.items: dict[str, QListWidgetItem] = {}
-        self.btn_pause = button("Pause", "pause", accessible="Pause the queue",
+        self.btn_pause = button("Pause", accessible="Pause the queue",
                                 on_click=self.toggle_pause, shortcut="Ctrl+P")
-        self.btn_retry = button("Retry failed", "retry", on_click=q.retry_failed)
+        self.btn_retry = button("Retry failed", on_click=q.retry_failed)
         self.btn_clear = button("Clear finished", variant="ghost", on_click=q.clear_finished)
-        self.btn_cancel = button("Cancel all", "stop", variant="ghost", on_click=q.cancel_all)
-        for b in (self.btn_clear, self.btn_retry, self.btn_cancel, self.btn_pause):
+        self.btn_cancel = button("Cancel all", variant="ghost", on_click=q.cancel_all)
+        for b in (self.btn_clear, self.btn_cancel, self.btn_retry, self.btn_pause):
             self.toolbar.add_action(b)
 
         self.stack = QStackedWidget()
         self.body_layout.addWidget(self.stack)
+        empty_page = QWidget()
+        el = vbox(empty_page, (PAD_X, 0, PAD_X, PAD_X))
         self.empty = EmptyState("queue", "Nothing in the queue",
                                 "Add images or PDFs and press Extract. Files run here one "
                                 "after another, and you can keep working while they do.")
-        self.empty.add_action(button("Add files…", "add", variant="primary",
-                                     on_click=win.add_files_dialog))
-        self.empty.add_action(button("Go to import", on_click=lambda: win.navigate("home")))
-        self.stack.addWidget(self.empty)
+        self.empty.add_action(button("Add files…", on_click=win.add_files_dialog))
+        self.empty.add_action(button("Go to Import", variant="ghost",
+                                     on_click=lambda: win.navigate("home")))
+        el.addWidget(self.empty)
+        self.stack.addWidget(empty_page)
 
         page = QWidget()
-        pl = vbox(page, (24, 16, 24, 16), 12)
-        self.summary_card = QFrame()
-        self.summary_card.setProperty("role", "card")
-        sc = vbox(self.summary_card, (16, 12, 16, 14), 8)
+        outer = hbox(page, (PAD_X, 0, PAD_X, PAD_X), 0)
+        column = QWidget()
+        column.setMaximumWidth(820)
+        pl = vbox(column, (0, 0, 0, 0), 16)
+        outer.addWidget(column, 1)
+        outer.addStretch(0)
+        self.summary_card = Card(padding=24, spacing=14)
         row = hbox(spacing=8)
         self.summary_title = label("Batch progress", "title")
         row.addWidget(self.summary_title)
         row.addStretch(1)
-        self.summary_eta = label("", "muted")
+        self.summary_eta = label("", "body")
         row.addWidget(self.summary_eta)
-        self.summary_pct = label("", "caption")
+        self.summary_pct = label("", "value")
         row.addWidget(self.summary_pct)
-        sc.addLayout(row)
+        self.summary_card.add(row)
         self.overall = SmoothProgress()
         self.overall.setAccessibleName("Overall progress")
-        sc.addWidget(self.overall)
+        self.summary_card.add(self.overall)
         pl.addWidget(self.summary_card)
+        self.list_card = Card("Files", padding=16, spacing=8)
+        self.list_card.head.setContentsMargins(8, 8, 8, 0)
         self.list = QueueList(self)
         self.list.itemDoubleClicked.connect(
             lambda it: self.open_item(it.data(ROLE_ID)))
         self.list.currentItemChanged.connect(self._sel_changed)
-        pl.addWidget(self.list, 1)
+        self.list_card.add(self.list, 1)
+        pl.addWidget(self.list_card, 1)
         self.stack.addWidget(page)
 
         self.shortcut("Ctrl+P", self.toggle_pause)
@@ -364,7 +384,7 @@ class QueueView(View):
             parts.append(f"{failed} failed")
         if q.paused:
             parts.append("paused")
-        self.toolbar.subtitle.setText(" · ".join(parts) if total else "")
+        self.header.set_subtitle(" · ".join(parts) if total else "")
         frac = q.overall_fraction()
         self.overall.set_fraction(frac)
         if total and done == total:
@@ -381,7 +401,6 @@ class QueueView(View):
         eta = q.eta()
         self.summary_eta.setText(f"About {human_duration(eta)} left" if eta and q.is_active()
                                  else ("Paused" if q.paused else ""))
-        bind_icon(self.btn_pause, "play" if q.paused else "pause", "text", 16)
         self.btn_pause.setText("Resume" if q.paused else "Pause")
         self.btn_pause.setAccessibleName("Resume the queue" if q.paused else "Pause the queue")
         self.btn_retry.setEnabled(failed > 0)

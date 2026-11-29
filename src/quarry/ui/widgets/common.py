@@ -1,14 +1,22 @@
-"""Small shared building blocks that apply the theme's dynamic properties."""
+"""Small shared building blocks that apply the theme's dynamic properties.
+
+They mirror the ybz design system components used by Life Toolbox and FlipClock:
+``button`` (primary / secondary / ghost / danger), ``Segmented`` (LTB TabSwitcher,
+FlipClock option toggles), ``OnOff``, ``CopyButton`` (LTB CopyButton: "Copied" for
+1.5 s), ``Card`` (``s.card``), ``ResultRow`` (``s.row`` / ``rowLabel`` / ``rowValue``),
+``field`` (uppercase label above an input) and plain-text ``EmptyState``.
+"""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtGui import QColor, QGuiApplication, QKeyEvent, QKeySequence, QPainter
 from PySide6.QtWidgets import (
+    QAbstractButton,
+    QButtonGroup,
     QFrame,
-    QGraphicsDropShadowEffect,
     QHBoxLayout,
     QLabel,
     QLayout,
@@ -24,12 +32,18 @@ from quarry.core.pipeline_types import JobStatus
 from quarry.ui import motion
 from quarry.ui.app_state import bind_icon, color
 from quarry.ui.theme import restyle
-from quarry.ui.theme.tokens import ELEVATION
 
 KeyLike = QKeySequence | QKeySequence.StandardKey | str | None
 
+#: Icon tints (docs/brand.md §8): inactive nav icons text_5, secondary/ghost icons
+#: text_4, active icons text_1, primary-button icons btn_text.
+ICON_IDLE = "text_5"
+ICON_MUTED = "text_muted"
+ICON_ACTIVE = "text"
+
 
 def shortcut_text(seq: KeyLike) -> str:
+    """Platform-native shortcut text: "⌘K" on macOS, "Ctrl+K" on Windows and Linux."""
     if seq is None:
         return ""
     if isinstance(seq, QKeySequence.StandardKey):
@@ -57,7 +71,11 @@ def button(
     checkable: bool = False,
     parent: QWidget | None = None,
 ) -> QPushButton:
-    """A themed QPushButton. Icon-only when ``text`` is empty (tooltip required)."""
+    """A themed QPushButton. Icon-only when ``text`` is empty (tooltip required).
+
+    Buttons take focus from the keyboard only (``Qt.TabFocus``), so the focus ring
+    shows for keyboard use and never lingers after a click.
+    """
     b = QPushButton(text, parent)
     b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -69,8 +87,9 @@ def button(
         b.setProperty("iconOnly", "true")
     if icon_name:
         role = icon_role or ("accent_text" if variant == "primary" else
-                             "danger_text" if variant == "danger" else "text")
-        bind_icon(b, icon_name, role, 16)
+                             "danger" if variant == "danger" else ICON_MUTED)
+        bind_icon(b, icon_name, role, 16, active_role=None if variant == "primary"
+                  else ICON_ACTIVE)
         b.setIconSize(QSize(16, 16))
     name = accessible or text or tooltip or ""
     b.setAccessibleName(name.replace("&", ""))
@@ -85,18 +104,34 @@ def button(
 
 def tool_button(icon_name: str, tooltip: str, *, shortcut: KeyLike = None,
                 on_click: Callable[[], object] | None = None, checkable: bool = False,
-                size: int = 18, parent: QWidget | None = None) -> QToolButton:
+                size: int = 16, parent: QWidget | None = None) -> QToolButton:
+    """Icon-only ghost button (FlipClock toolbar toggle). Icon text_4, text_1 when on."""
     b = QToolButton(parent)
     b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
-    bind_icon(b, icon_name, "text", size, active_role="accent" if checkable else None)
     b.setIconSize(QSize(size, size))
     b.setToolTip(tip(tooltip, shortcut))
     b.setAccessibleName(tooltip)
     b.setCheckable(checkable)
+    b.setProperty("icon_name", icon_name)
+
+    def tint(on: bool = False) -> None:
+        bind_icon(b, str(b.property("icon_name")), ICON_ACTIVE if on else ICON_MUTED, size,
+                  active_role=ICON_ACTIVE)
+
+    tint(False)
+    if checkable:
+        b.toggled.connect(tint)
     if on_click is not None:
         b.clicked.connect(lambda *_: on_click())
     return b
+
+
+def set_tool_icon(b: QToolButton, icon_name: str) -> None:
+    """Swap a ``tool_button``'s glyph, keeping its tint rules."""
+    b.setProperty("icon_name", icon_name)
+    bind_icon(b, icon_name, ICON_ACTIVE if b.isChecked() else ICON_MUTED,
+              b.iconSize().width(), active_role=ICON_ACTIVE)
 
 
 def label(text: str = "", style: str | None = None, tone: str | None = None,
@@ -125,17 +160,20 @@ def badge(text: str, tone: str | None = None, parent: QWidget | None = None) -> 
 def kbd(text: str, parent: QWidget | None = None) -> QLabel:
     lb = QLabel(text, parent)
     lb.setProperty("role", "kbd")
+    lb.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
     return lb
 
 
+#: Queue state chips: neutral ``role=badge``; status is grey level or border weight,
+#: never hue. Failed is the one chip with a red border (docs/brand.md §10).
 STATUS_TONE: dict[str, tuple[str, str | None]] = {
-    JobStatus.QUEUED.value: ("Queued", None),
-    JobStatus.RUNNING.value: ("Running", "info"),
+    JobStatus.QUEUED.value: ("Queued", "muted"),
+    JobStatus.RUNNING.value: ("Running", "accent"),
     JobStatus.DONE.value: ("Done", "success"),
     JobStatus.FAILED.value: ("Failed", "danger"),
-    JobStatus.CANCELLED.value: ("Cancelled", "warning"),
-    "paused": ("Paused", "warning"),
-    "held": ("On hold", "warning"),
+    JobStatus.CANCELLED.value: ("Cancelled", "muted"),
+    "paused": ("Paused", "info"),
+    "held": ("On hold", "info"),
 }
 
 
@@ -169,6 +207,7 @@ def styled_widget(role: str, parent: QWidget | None = None) -> QWidget:
 
 
 def divider(parent: QWidget | None = None) -> QFrame:
+    """LTB ``s.divider``: a 1 px ``border_sub`` hairline."""
     f = QFrame(parent)
     f.setProperty("role", "divider")
     f.setFrameShape(QFrame.Shape.NoFrame)
@@ -192,17 +231,24 @@ def hbox(parent: QWidget | None = None, margins: tuple[int, int, int, int] = (0,
 
 
 class Card(QFrame):
-    """``role=card`` with 16 px padding and 12 px row gaps."""
+    """LTB ``s.card``: ``surface_2``, hairline edge, radius 16, 24 px padding.
+
+    ``title`` is an uppercase micro-label (``textStyle=label``), like LTB's field
+    labels and FlipClock's section labels.
+    """
 
     def __init__(self, title: str | None = None, parent: QWidget | None = None,
-                 padding: int = 16, spacing: int = 12) -> None:
+                 padding: int = 24, spacing: int = 16) -> None:
         super().__init__(parent)
         self.setProperty("role", "card")
         self.body = vbox(self, (padding, padding, padding, padding), spacing)
         self.title_label: QLabel | None = None
         if title:
-            self.title_label = label(title, "title")
-            self.body.addWidget(self.title_label)
+            self.head = hbox(spacing=8)
+            self.title_label = label(title, "label")
+            self.head.addWidget(self.title_label)
+            self.head.addStretch(1)
+            self.body.addLayout(self.head)
 
     def add(self, w: QWidget | QLayout, stretch: int = 0) -> None:
         if isinstance(w, QLayout):
@@ -211,19 +257,233 @@ class Card(QFrame):
             self.body.addWidget(w, stretch)
 
 
-def apply_shadow(widget: QWidget, level: int = 1) -> None:
-    sh = getattr(ELEVATION, f"level{level}")
-    eff = QGraphicsDropShadowEffect(widget)
-    c = QColor(color("shadow"))
-    c.setAlphaF(min(1.0, c.alphaF() * sh.alpha))
-    eff.setColor(c)
-    eff.setBlurRadius(sh.blur)
-    eff.setOffset(0, sh.offset_y)
-    widget.setGraphicsEffect(eff)
+def field(text: str, control: QWidget | QLayout, *, hint: QWidget | None = None) -> QVBoxLayout:
+    """LTB ``Field``: an uppercase label 12 px above its input."""
+    lay = vbox(spacing=12)
+    lb = label(text, "label")
+    lay.addWidget(lb)
+    if isinstance(control, QLayout):
+        lay.addLayout(control)
+    else:
+        lay.addWidget(control)
+        lb.setBuddy(control)
+    if hint is not None:
+        lay.addSpacing(-4)
+        lay.addWidget(hint)
+    return lay
+
+
+class ResultRow(QWidget):
+    """LTB ``ResultRow``: label on the left in text_4, value on the right in text_2."""
+
+    def __init__(self, label_text: str, value: str | QWidget = "",
+                 parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        lay = hbox(self, spacing=16)
+        self.label = label(label_text, "body")
+        self.label.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
+        lay.addWidget(self.label, 0, Qt.AlignmentFlag.AlignTop)
+        if isinstance(value, QWidget):
+            self.value = value
+            lay.addStretch(1)
+            lay.addWidget(self.value, 0, Qt.AlignmentFlag.AlignVCenter)
+        else:
+            self.value = label(value, "value", wrap=True, selectable=True)
+            self.value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+            self.value.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            lay.addWidget(self.value, 1)
+
+    def set_value(self, text: str) -> None:
+        if isinstance(self.value, QLabel):
+            self.value.setText(text)
+
+
+class ResultCard(Card):
+    """LTB ``Result``: a card of label/value rows with 16 px gaps and hairlines."""
+
+    def __init__(self, title: str | None = None, parent: QWidget | None = None) -> None:
+        super().__init__(title, parent)
+        self.rows: dict[str, ResultRow] = {}
+
+    def add_row(self, key: str, text: str, value: str | QWidget = "") -> ResultRow:
+        r = ResultRow(text, value)
+        self.rows[key] = r
+        self.add(r)
+        return r
+
+    def add_divider(self) -> None:
+        self.add(divider())
+
+
+class EmptyState(QWidget):
+    """Plain text, left-aligned: a title, one line of help and optional actions.
+
+    No illustrations (the ``icon_name`` argument is accepted for compatibility).
+    """
+
+    def __init__(self, icon_name: str = "", title: str = "", body: str = "",
+                 parent: QWidget | None = None, tone: str = "neutral") -> None:
+        super().__init__(parent)
+        del icon_name, tone
+        lay = vbox(self, (0, 8, 0, 8), 8)
+        self.title = label(title, "title", wrap=True)
+        lay.addWidget(self.title)
+        self.body = label(body, "body", wrap=True)
+        self.body.setMaximumWidth(460)
+        self.body.setVisible(bool(body))
+        lay.addWidget(self.body)
+        self.actions = hbox(spacing=8)
+        self.actions.addStretch(1)
+        lay.addSpacing(8)
+        lay.addLayout(self.actions)
+        lay.addStretch(1)
+
+    def add_action(self, btn: QPushButton) -> None:
+        self.actions.insertWidget(self.actions.count() - 1, btn)
+
+    def set_text(self, title: str, body: str = "") -> None:
+        self.title.setText(title)
+        self.body.setText(body)
+        self.body.setVisible(bool(body))
+
+
+class Segmented(QFrame):
+    """LTB ``TabSwitcher`` / FlipClock option toggle.
+
+    A ``surface_1`` track (``border_sub``, radius 10, 3 px inset) holding checkable
+    buttons; the selected one gets the ``active`` fill and ``text_1`` label. Left /
+    Right arrows move the selection, like a tab list.
+    """
+
+    changed = Signal(str)
+
+    def __init__(self, options: list[tuple[str, str]], *, expand: bool = False,
+                 accessible: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("Segmented")
+        self.setAccessibleName(accessible)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding if expand else QSizePolicy.Policy.Maximum,
+                           QSizePolicy.Policy.Fixed)
+        lay = hbox(self, (3, 3, 3, 3), 0)
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.buttons: dict[str, QPushButton] = {}
+        for key, text in options:
+            b = QPushButton(text)
+            b.setObjectName("SegmentButton")
+            b.setCheckable(True)
+            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setAccessibleName(f"{accessible}: {text}" if accessible else text)
+            if expand:
+                b.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            b.clicked.connect(lambda _=False, k=key: self._clicked(k))
+            b.installEventFilter(self)
+            self.group.addButton(b)
+            lay.addWidget(b, 1 if expand else 0)
+            self.buttons[key] = b
+        self._value = options[0][0] if options else ""
+        if options:
+            self.buttons[self._value].setChecked(True)
+
+    def value(self) -> str:
+        return self._value
+
+    def set_value(self, key: str, emit: bool = False) -> None:
+        b = self.buttons.get(key)
+        if b is None:
+            return
+        b.setChecked(True)
+        changed = key != self._value
+        self._value = key
+        if emit and changed:
+            self.changed.emit(key)
+
+    def _clicked(self, key: str) -> None:
+        self.set_value(key, emit=True)
+
+    def eventFilter(self, obj: object, e: object) -> bool:  # noqa: N802
+        if isinstance(e, QKeyEvent) and e.type() == QEvent.Type.KeyPress and e.key() in (
+                Qt.Key.Key_Left, Qt.Key.Key_Right):
+            keys = list(self.buttons)
+            i = keys.index(self._value) + (1 if e.key() == Qt.Key.Key_Right else -1)
+            if 0 <= i < len(keys):
+                self.set_value(keys[i], emit=True)
+                self.buttons[keys[i]].setFocus(Qt.FocusReason.TabFocusReason)
+            return True
+        return False
+
+
+class OnOff(Segmented):
+    """FlipClock "On | Off" row control with a QCheckBox-like API."""
+
+    toggled = Signal(bool)
+
+    def __init__(self, accessible: str = "", parent: QWidget | None = None,
+                 on_text: str = "On", off_text: str = "Off") -> None:
+        super().__init__([("on", on_text), ("off", off_text)], accessible=accessible,
+                         parent=parent)
+        self.set_value("off")
+        self.changed.connect(lambda k: self.toggled.emit(k == "on"))
+
+    def isChecked(self) -> bool:  # noqa: N802
+        return self.value() == "on"
+
+    def setChecked(self, on: bool) -> None:  # noqa: N802
+        self.set_value("on" if on else "off", emit=True)
+
+
+class CopyButton(QPushButton):
+    """LTB ``CopyButton``: copies ``provider()``; the label reads "Copied" for 1.5 s."""
+
+    DONE_MS = 1500
+
+    def __init__(self, provider: Callable[[], str], text: str = "Copy", *,
+                 accessible: str | None = None, tooltip: str | None = None,
+                 shortcut: KeyLike = None, size: str | None = "sm",
+                 on_copied: Callable[[str], object] | None = None,
+                 parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.provider = provider
+        self.idle_text = text
+        self.on_copied = on_copied
+        self.setObjectName("CopyButton")
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        if size:
+            restyle(self, btnSize=size)
+        self.setAccessibleName(accessible or text)
+        if tooltip or shortcut:
+            self.setToolTip(tip(tooltip or text, shortcut))
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(self.DONE_MS)
+        self._timer.timeout.connect(self._reset)
+        self.clicked.connect(lambda *_: self.copy())
+
+    def copy(self) -> bool:
+        text = self.provider() or ""
+        if not text:
+            return False
+        QGuiApplication.clipboard().setText(text)
+        self.setText("Copied")
+        restyle(self, done=True)
+        self._timer.start()
+        if self.on_copied is not None:
+            self.on_copied(text)
+        return True
+
+    def _reset(self) -> None:
+        self.setText(self.idle_text)
+        restyle(self, done=False)
 
 
 class SmoothProgress(QProgressBar):
-    """Thin progress bar whose value glides to its target (brand ``base`` motion)."""
+    """LTB ProgressBar (6 px, ``text_1`` fill on a ``surface_1`` track).
+
+    The value glides to its target in 200 ms (``base``), or jumps when motion is
+    reduced.
+    """
 
     SCALE = 1000
 
@@ -266,77 +526,6 @@ class SmoothProgress(QProgressBar):
         restyle(self, tone=tone or "")
 
 
-class IconTile(QWidget):
-    """A square tinted tile holding a glyph (empty states, format cards)."""
-
-    def __init__(self, icon_name: str, size: int = 48, glyph: int = 24,
-                 tone: str = "accent", parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._name, self._glyph, self._tone = icon_name, glyph, tone
-        self.setFixedSize(size, size)
-
-    def set_icon(self, name: str) -> None:
-        self._name = name
-        self.update()
-
-    def paintEvent(self, _e: object) -> None:  # noqa: N802
-        from quarry.ui.app_state import themed_icon
-
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        bg = QColor(color(f"{self._tone}_subtle" if self._tone != "neutral" else "surface_alt"))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(bg)
-        r = self.rect().adjusted(0, 0, -1, -1)
-        p.drawRoundedRect(r, 8, 8)
-        # chisel cut: one chamfered corner in the border tone
-        p.setPen(QPen(QColor(color("border")), 1))
-        role = "text_muted" if self._tone == "neutral" else self._tone
-        ic = themed_icon(self._name, role, self._glyph)
-        g = self._glyph
-        ic.paint(p, (self.width() - g) // 2, (self.height() - g) // 2, g, g)
-        p.end()
-
-
-class EmptyState(QWidget):
-    """Centered glyph, heading, helpful copy and optional actions."""
-
-    def __init__(self, icon_name: str, title: str, body: str = "",
-                 parent: QWidget | None = None, tone: str = "neutral") -> None:
-        super().__init__(parent)
-        lay = vbox(self, (24, 32, 24, 32), 10)
-        lay.addStretch(1)
-        self.tile = IconTile(icon_name, 56, 24, tone)
-        lay.addWidget(self.tile, 0, Qt.AlignmentFlag.AlignHCenter)
-        lay.addSpacing(6)
-        self.title = label(title, "title")
-        self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.title.setWordWrap(True)
-        lay.addWidget(self.title)
-        self.body = label(body, "muted", wrap=True)
-        self.body.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.body.setVisible(bool(body))
-        body_row = hbox()
-        body_row.addStretch(1)
-        body_row.addWidget(self.body, 6)
-        body_row.addStretch(1)
-        lay.addLayout(body_row)
-        self.actions = hbox(spacing=8)
-        self.actions.addStretch(1)
-        self.actions.addStretch(1)
-        lay.addSpacing(6)
-        lay.addLayout(self.actions)
-        lay.addStretch(2)
-
-    def add_action(self, btn: QPushButton) -> None:
-        self.actions.insertWidget(self.actions.count() - 1, btn)
-
-    def set_text(self, title: str, body: str = "") -> None:
-        self.title.setText(title)
-        self.body.setText(body)
-        self.body.setVisible(bool(body))
-
-
 class Skeleton(QWidget):
     """Placeholder bars shown while something loads (no shimmer: motion explains change)."""
 
@@ -374,6 +563,13 @@ class ClickableFrame(QFrame):
             self.clicked.emit()
             return
         super().keyPressEvent(e)  # type: ignore[arg-type]
+
+
+def keyboard_focus_only(root: QWidget) -> None:
+    """Give every button under ``root`` ``Qt.TabFocus`` (focus ring for keyboard use only)."""
+    for b in root.findChildren(QAbstractButton):
+        if b.focusPolicy() != Qt.FocusPolicy.NoFocus:
+            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
 
 
 def human_size(n: float) -> str:

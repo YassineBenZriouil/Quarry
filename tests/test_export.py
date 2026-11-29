@@ -106,6 +106,7 @@ def test_classic_matches_the_legacy_sample_file(tmp_path):
     sample = Path(__file__).resolve().parents[1] / "legacy" / "extracted_text.sample.txt"
     if not sample.is_file():
         pytest.skip("legacy sample not present")
+    assert b"\r" not in sample.read_bytes(), "sample checked out with CRLF (see .gitattributes)"
     raw = sample.read_bytes().decode("utf-8")
     header, rest = raw.split("\n", 1)
     name = header.removeprefix("--- ").removesuffix(" ---")
@@ -357,6 +358,24 @@ def test_searchable_pdf_merged(tmp_path):
 
 
 # --------------------------------------------------------------------------- batch options
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("a:b.png", "01-a_b-md.md"),
+        ("C:\\scans\\in\\x.png", "01-x-md.md"),  # Windows path, parsed on any OS
+        ("/home/me/y.tar.png", "01-y.tar-md.md"),
+        ("dir\\a:b?.png", "01-a_b_-md.md"),
+        ("c:d\\e:f.png", "01-e_f-md.md"),
+        (".hidden", "01-.hidden-md.md"),
+    ],
+)
+def test_batch_naming_is_host_independent(tmp_path, source, expected):
+    """``/``, ``\\`` and ``:`` behave the same on every OS (Windows CI regression)."""
+    opts = {"name_template": "{index:02d}-{name}-{format}"}
+    (p,) = write([make_result(source)], "md", tmp_path, opts, _force_dir=True)
+    assert p.name == expected and p.parent == tmp_path
 
 
 def test_batch_per_document_naming_template_and_sanitizing(tmp_path):

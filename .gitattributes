@@ -1,0 +1,23 @@
+# Normalise text to LF in the repository; checkouts use the platform default.
+* text=auto
+
+# Byte-exact fixtures: never convert line endings on checkout. Windows runners check out
+# with core.autocrlf=true, which turned the legacy sample's "\n" into "\r\n" and broke the
+# byte-for-byte classic-export test. Add any future byte-exact fixture here.
+legacy/extracted_text.sample.txt -text
+
+# Windows batch files are committed with CRLF; keep them byte-for-byte.
+*.cmd -text
+*.bat -text
+# Shell scripts must stay LF even when checked out on Windows.
+*.sh text eol=lf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.icns binary
+*.pdf binary
+*.ttf binary
+*.otf binary

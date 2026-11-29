@@ -19,7 +19,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          # GitHub no longer serves macos-14 ("configuration 'macos-14-arm64-us-default' is
+          # not supported"), so test on macos-15 arm64. The app's floor stays macOS 14.
+          - os: macos-15
             experimental: false
           - os: windows-latest
             experimental: false

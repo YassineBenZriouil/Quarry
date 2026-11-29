@@ -183,4 +183,15 @@ def test_long_path(fake_os, monkeypatch):
 def test_real_host_detects_tesseract():
     """On the dev Mac tesseract is installed via Homebrew; elsewhere just don't crash."""
     found = plat.find_tesseract(use_settings=False)
-    assert found is None or found.endswith(("tesseract", "tesseract.exe"))
+    # Windows file names are case-insensitive: compare that way so ".EXE" is fine too.
+    assert found is None or found.lower().endswith(("tesseract", "tesseract.exe"))
+
+
+def test_windows_which_pathext_casing_is_normalised(fake_os):
+    """shutil.which() on Windows returns the PATHEXT spelling (``tesseract.EXE``)."""
+    exe = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    fake_os("win", which=r"C:\Program Files\Tesseract-OCR\tesseract.EXE", existing={exe},
+            env=WIN_ENV)  # fmt: skip
+    c = plat.tesseract_candidates()
+    assert c[0] == exe and c.count(exe) == 1  # lower-cased, and deduped with the default
+    assert plat.find_tesseract(use_settings=False) == exe

@@ -105,7 +105,12 @@ def tesseract_candidates(override: str | None = None) -> list[str]:
         out.append(_join(os.path.expanduser(override)))
     on_path = shutil.which("tesseract")
     if on_path:
-        out.append(on_path)
+        if IS_WINDOWS:
+            # which() appends the PATHEXT spelling (".EXE"); NTFS is case-insensitive, so
+            # report the conventional lower-case extension (stable for display/dedup).
+            root, ext = ntpath.splitext(on_path)
+            on_path = root + ext.lower()
+        out.append(_join(on_path))
     env = os.environ
     if IS_WINDOWS:
         for var in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"):

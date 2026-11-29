@@ -18,6 +18,7 @@ Conventions (binding for all modules):
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -480,9 +481,14 @@ class Document:
 
     @property
     def name(self) -> str:
-        from pathlib import PurePath
+        """Last component of ``source_path``, split on ``/`` and ``\\`` on every OS.
 
-        return PurePath(self.source_path).name
+        Deliberately not ``PurePath(...).name``: that follows the *host's* rules, so on
+        Windows ``"a:b.png"`` would lose its ``a:`` "drive", and a library written on
+        Windows would show full paths on macOS. ``:`` is kept; output names go through
+        ``platform.sanitize_filename``.
+        """
+        return re.split(r"[\\/]", self.source_path.rstrip("/\\"))[-1]
 
     def to_dict(self) -> dict[str, Any]:
         return {

@@ -254,7 +254,8 @@ main(argv: list[str] | None = None) -> int
 ## 6. Platform support (binding rules for every agent)
 
 Quarry ships on **Windows 10/11 x64** and **macOS 14+ (arm64 and Intel)**; Linux x86_64 is
-best-effort. CI runs the test suite on `windows-latest` and `macos-latest`.
+best-effort. CI runs the test suite on `windows-latest` and `macos-15` (arm64), plus `ubuntu-latest`
+(best-effort), with `fail-fast: false` so every OS reports.
 
 1. **Paths:** `pathlib.Path` everywhere. Never build paths with `+ "/"` or hardcode
    separators, drive letters or `~` (use `Path.home()` / `platformdirs`). Store paths in

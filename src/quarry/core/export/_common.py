@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path, PurePath
+from pathlib import Path
 from typing import Any
 
 from quarry.core.models import Document, ExtractionResult
@@ -74,8 +74,14 @@ COMMON_OPTIONS: tuple[OptionSpec, ...] = (
 
 
 def doc_stem(doc: Document) -> str:
-    """Input file name without extension (``"scan.page1"`` for ``scan.page1.png``)."""
-    return PurePath(doc.name).stem or "document"
+    """Input file name without extension (``"scan.page1"`` for ``scan.page1.png``).
+
+    Plain string handling, not ``PurePath(...).stem``: on Windows that would parse
+    ``a:b.png`` as drive ``a:`` + ``b.png``. The result is sanitized by ``render_name``.
+    """
+    name = doc.name
+    stem, dot, _ext = name.rpartition(".")
+    return (stem if dot and stem else name) or "document"
 
 
 class _SafeDict(dict):

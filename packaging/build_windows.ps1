@@ -5,7 +5,8 @@
 .DESCRIPTION
   Output:
     dist\Quarry\                                   Quarry.exe, quarry-cli.exe, _internal\, tesseract\
-    dist\Quarry-<version>-windows-x64-setup.exe    Inno Setup installer
+    dist\Quarry-Windows-Setup.exe                 Inno Setup installer (fixed name: the website
+                                                  links to releases/latest/download/<name>)
 
   Tesseract source (first match wins):
     1. -TesseractDir <folder containing tesseract.exe>
@@ -127,7 +128,7 @@ if (-not $NoInstaller) {
   }
   Invoke-Checked $Iscc @("/Qp", "/DAppVersion=$Version", "/DAppSourceDir=$AppDir",
     "/DAppOutputDir=$(Join-Path $Root 'dist')", (Join-Path $Root "packaging\windows\quarry.iss"))
-  $installer = Join-Path $Root "dist\Quarry-$Version-windows-x64-setup.exe"
+  $installer = Join-Path $Root "dist\Quarry-Windows-Setup.exe"
   if (-not (Test-Path $installer)) { throw "installer not produced: $installer" }
   "{0}  {1:N1} MB" -f $installer, ((Get-Item $installer).Length / 1MB) | Write-Host
 }

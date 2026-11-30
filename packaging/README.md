@@ -11,6 +11,7 @@ PyInstaller **one-folder** builds (ADR 0007, details in ADR 0009). Everything is
 | `macos/bundle_tesseract.py` | Copy Homebrew Tesseract + its dylibs into the app, relinked to `@loader_path` |
 | `macos/entitlements.plist` | Hardened-runtime entitlements (Developer ID signing only) |
 | `build_windows.ps1` | Build `dist\Quarry\`, copy a portable Tesseract into it, run Inno Setup |
+| `smoke_bundled.py` | Release check: the frozen CLI finds the *bundled* Tesseract and OCRs a generated image |
 | `windows/quarry.iss` | Inno Setup 6 installer script |
 | `windows/quarry.cmd` | `quarry` command shim installed into `{app}\bin` (optional PATH entry) |
 
@@ -22,7 +23,8 @@ on the case-insensitive file systems of macOS and Windows.
 Requirements: Xcode command-line tools, [uv](https://docs.astral.sh/uv/), `brew install tesseract`.
 
 ```sh
-packaging/build_macos.sh                 # dist/Quarry.app + dist/Quarry-<ver>-macos-<arch>.dmg
+packaging/build_macos.sh                 # dist/Quarry.app + dist/Quarry-mac-AppleSilicon.dmg
+                                         #   (or Quarry-mac-Intel.dmg on x86_64)
 packaging/build_macos.sh --no-tesseract  # rely on the user's Homebrew Tesseract instead
 packaging/build_macos.sh --no-dmg
 TESS_LANGS="eng osd deu fra" packaging/build_macos.sh
@@ -57,7 +59,8 @@ QT_QPA_PLATFORM=offscreen dist/Quarry.app/Contents/MacOS/Quarry   # should stay 
 ### Signing and notarization (placeholder)
 
 Without configuration the app is **ad-hoc signed** (runs on the build machine; on other
-Macs Gatekeeper requires right-click → Open). For distribution:
+Macs Gatekeeper blocks the first launch until the user clicks *Open Anyway* in System
+Settings → Privacy & Security, or right-click → Open on macOS 14). For distribution:
 
 ```sh
 xcrun notarytool store-credentials quarry-notary --apple-id … --team-id … --password …
@@ -90,7 +93,7 @@ Its `tesseract.exe` + DLLs + selected `tessdata` are **copied** into
 directory. A system-wide Tesseract, if present, still takes precedence.
 
 Output: `dist\Quarry\` (`Quarry.exe`, `quarry-cli.exe`, `_internal\`, `tesseract\`) and
-`dist\Quarry-<ver>-windows-x64-setup.exe`. The installer:
+`dist\Quarry-Windows-Setup.exe`. The installer:
 
 * defaults to `C:\Program Files\Quarry` (admin); the privileges dialog (or `/CURRENTUSER`)
   allows a per-user install into `%LOCALAPPDATA%\Programs\Quarry`;
@@ -107,10 +110,33 @@ Sign `Quarry.exe` / `quarry-cli.exe` with `signtool` before running ISCC (commen
 
 ## CI
 
-* `.github/workflows/ci.yml` — ruff + pytest on `macos-14`, `windows-latest`
+* `.github/workflows/ci.yml` — ruff + pytest on `macos-15`, `windows-latest`
   (and `ubuntu-latest`, allowed to fail) with `QT_QPA_PLATFORM=offscreen`.
-* `.github/workflows/release.yml` — on tag `v*`: macOS arm64 + x86_64 `.dmg`, Windows
-  installer, uploaded to a GitHub release.
+* `.github/workflows/release.yml` — macOS arm64 (`macos-15`) + x86_64 (`macos-15-intel`)
+  `.dmg` and the Windows installer. Each build is smoke-tested with the system Tesseract
+  removed (`smoke_bundled.py`; on Windows against the silently installed app). Run it by
+  hand (`gh workflow run release.yml --ref main`) to build without publishing; a `v*`
+  tag that matches `__version__` also publishes a GitHub release with
+  `.github/release-notes.md` on top of the generated notes.
+
+### Release asset names (a contract)
+
+The website links to `https://github.com/YassineBenZriouil/Quarry/releases/latest/download/<name>`,
+so these names never change and carry no version:
+
+| Asset | Platform |
+| --- | --- |
+| `Quarry-mac-AppleSilicon.dmg` | macOS 14+, Apple silicon |
+| `Quarry-mac-Intel.dmg` | macOS 14+, Intel |
+| `Quarry-Windows-Setup.exe` | Windows 10/11 x64 |
+
+### Version
+
+`src/quarry/__init__.py` (`__version__`) is the single source: `quarry.spec` writes it to
+the macOS `Info.plist`, `build_windows.ps1` passes it to Inno Setup as `AppVersion` (the
+`.iss` refuses to build without it), and `tests/test_version.py` keeps `pyproject.toml`
+in step. To release: bump both, add a CHANGELOG entry, push, then
+`git tag vX.Y.Z && git push origin vX.Y.Z`.
 
 ## Size
 

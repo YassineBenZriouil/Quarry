@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Build dist/Quarry.app and dist/Quarry-<version>-macos-<arch>.dmg.
+# Build dist/Quarry.app and dist/Quarry-mac-AppleSilicon.dmg (arm64) or
+# dist/Quarry-mac-Intel.dmg (x86_64). The .dmg names carry no version on purpose: the
+# website links to https://github.com/<repo>/releases/latest/download/<name>.
 #
 # Usage: packaging/build_macos.sh [--no-tesseract] [--no-dmg]
 #
@@ -28,7 +30,11 @@ IDENTITY=${CODESIGN_IDENTITY:--}
 ARCH=$(uname -m)
 VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/quarry/__init__.py)
 APP="dist/Quarry.app"
-DMG="dist/Quarry-${VERSION}-macos-${ARCH}.dmg"
+case "$ARCH" in
+  arm64) DMG="dist/Quarry-mac-AppleSilicon.dmg" ;;
+  x86_64) DMG="dist/Quarry-mac-Intel.dmg" ;;
+  *) echo "unsupported architecture: $ARCH" >&2; exit 2 ;;
+esac
 
 echo "==> Quarry ${VERSION} (${ARCH})"
 uv sync --locked --group build

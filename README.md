@@ -15,6 +15,7 @@ Text, tables and data from any image or PDF, on your own machine.
 ![Qt 6 / PySide6](https://img.shields.io/badge/UI-PySide6%20(Qt%206)-1d1d1f?style=flat-square)
 ![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-8a8a8a?style=flat-square)
 
+[Download](#download) ·
 [Features](#features) ·
 [Install](#install) ·
 [Quick start](#quick-start) ·
@@ -38,6 +39,36 @@ Text, tables and data from any image or PDF, on your own machine.
 
 ---
 
+## Download
+
+Quarry is free. Download the installer for your computer:
+
+- **Mac with Apple silicon** (M1 and later): [Quarry-mac-AppleSilicon.dmg](https://github.com/YassineBenZriouil/Quarry/releases/latest/download/Quarry-mac-AppleSilicon.dmg)
+- **Mac with an Intel processor**: [Quarry-mac-Intel.dmg](https://github.com/YassineBenZriouil/Quarry/releases/latest/download/Quarry-mac-Intel.dmg)
+- **Windows 10 or 11** (64-bit): [Quarry-Windows-Setup.exe](https://github.com/YassineBenZriouil/Quarry/releases/latest/download/Quarry-Windows-Setup.exe)
+
+Not sure which Mac you have? Apple menu → **About This Mac** → "Chip" or "Processor".
+Quarry needs macOS 14 (Sonoma) or later. Everything it needs, including the Tesseract
+OCR engine, is in the download: there is nothing else to install. All versions are on the
+[Releases](https://github.com/YassineBenZriouil/Quarry/releases) page.
+
+**Mac, first launch.** Open the `.dmg` and drag **Quarry** onto **Applications**, then
+open it from Applications. Quarry isn't signed with a paid Apple certificate yet, so the
+first time macOS may say it can't verify the developer:
+
+- macOS 15 Sequoia or later: click **Done**, open **System Settings → Privacy & Security**,
+  scroll down and click **Open Anyway** next to the Quarry message.
+- macOS 14 Sonoma: right-click (or Control-click) Quarry in Applications, choose **Open**,
+  then click **Open** again.
+
+You only need to do this once.
+
+**Windows, first launch.** Run `Quarry-Windows-Setup.exe`. If Windows shows "Windows
+protected your PC" (SmartScreen), click **More info** → **Run anyway**: the installer
+isn't code-signed yet. Quarry is then in the Start menu.
+
+## About
+
 Quarry is a desktop app and command-line tool that reads images and PDFs and gives you
 back text, tables and structured data. It runs Tesseract and RapidOCR on your own
 computer, uses a PDF's own text layer where there is one, keeps everything in a local
@@ -50,6 +81,7 @@ of screenshots into one `extracted_text.txt`. That workflow still works:
 
 ## Contents
 
+- [Download](#download)
 - [Screenshots](#screenshots)
 - [Features](#features)
 - [What's new since Img-To-Txt](#whats-new-since-img-to-txt)
@@ -217,15 +249,22 @@ The original script is kept in [`legacy/`](legacy/README.md).
 
 ## Install
 
-### Download an installer
+### Installers (recommended)
 
-Installers for Windows (`.exe`) and macOS (`.dmg`, separate Apple silicon and Intel
-builds) will be published on the
-[Releases](https://github.com/YassineBenZriouil/Img-To-Txt/releases) page, starting with
-the first tagged release. They bundle Tesseract with English, so nothing else needs to
-be installed. Until then, install from source.
+Use the installers under [Download](#download): a `.dmg` for macOS (separate Apple
+silicon and Intel builds) and a setup `.exe` for Windows. They include Python, every
+library and Tesseract with English (`eng`, `osd`), so nothing else needs to be installed.
 
-### From source
+The Windows installer can also add Quarry to *Open with* for images and PDFs and, if you
+tick it, put the `quarry` command on `PATH`. On macOS the command-line tool is inside the
+app; to use it from a terminal:
+
+```sh
+sudo mkdir -p /usr/local/bin
+sudo ln -s /Applications/Quarry.app/Contents/MacOS/quarry-cli /usr/local/bin/quarry
+```
+
+### From source (developers)
 
 You need [uv](https://docs.astral.sh/uv/) and Tesseract. uv installs a matching Python
 3.12 if you don't have one.
@@ -237,7 +276,7 @@ You need [uv](https://docs.astral.sh/uv/) and Tesseract. uv installs a matching 
 brew install uv tesseract
 brew install tesseract-lang          # optional: all other OCR languages
 
-git clone https://github.com/YassineBenZriouil/Img-To-Txt.git quarry
+git clone https://github.com/YassineBenZriouil/Quarry.git quarry
 cd quarry
 uv sync
 uv run quarry-gui                    # desktop app
@@ -255,7 +294,7 @@ winget install --id UB-Mannheim.TesseractOCR
 # or download the installer from https://github.com/UB-Mannheim/tesseract/wiki
 # and tick extra languages under "Additional language data"
 
-git clone https://github.com/YassineBenZriouil/Img-To-Txt.git quarry
+git clone https://github.com/YassineBenZriouil/Quarry.git quarry
 cd quarry
 uv sync
 uv run quarry-gui
@@ -300,7 +339,7 @@ download the model unless model downloads are turned on.
 
 ### Desktop app
 
-1. Start Quarry with `uv run quarry-gui` (or `quarry-gui` after a global install).
+1. Open Quarry from Applications / the Start menu (from source: `uv run quarry-gui`).
 2. Drop images, PDFs or folders on the **Import** view, or paste a screenshot with
    Ctrl/⌘+V.
 3. Pick a preset in the preset switch, or adjust the job settings cards below it: engine,
@@ -339,8 +378,9 @@ quarry library show 3f2a --text
 Before running OCR, `quarry engines` lists the engines and languages available on this
 machine, and `quarry doctor` prints a diagnostics report to attach to bug reports.
 
-Use `uv run quarry …` if you haven't installed the global command. `python -m quarry`
-works too.
+From a source checkout, use `uv run quarry …` if you haven't installed the global
+command (`python -m quarry` works too). With the installers, the command is `quarry` once
+it is on `PATH` (see [Install](#installers-recommended)).
 
 ## Command-line reference
 
@@ -510,6 +550,10 @@ Ctrl/⌘+/ in the app to see this list.
 its `*.traineddata` codes (`eng`, `fra`, `deu`, `spa`, `chi_sim`, `jpn`, `ara`…). Combine
 them with `+`: `--lang eng+fra`, or pick several in the app's language picker. RapidOCR
 ships with English and Simplified Chinese models.
+
+The installers ship Tesseract with English only. Quarry uses a system-wide Tesseract
+instead when one is installed, so installing one with more languages (below) adds them to
+the app too.
 
 To add Tesseract languages:
 

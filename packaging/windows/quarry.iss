@@ -1,7 +1,10 @@
 ; Inno Setup 6 script for Quarry (Windows x64).
 ;
 ; Built by packaging\build_windows.ps1, which passes:
-;   /DAppVersion=2.0.0  /DAppSourceDir=<repo>\dist\Quarry  /DAppOutputDir=<repo>\dist
+;   /DAppVersion=<__version__ from src\quarry\__init__.py>  /DAppSourceDir=<repo>\dist\Quarry
+;   /DAppOutputDir=<repo>\dist
+; src\quarry\__init__.py is the single source of the version (the macOS Info.plist reads
+; it too, via quarry.spec), so AppVersion has no default here.
 ; AppSourceDir is the PyInstaller one-folder output (Quarry.exe, quarry-cli.exe, _internal\)
 ; with a portable Tesseract already copied into AppSourceDir\tesseract\
 ; (tesseract.exe + DLLs + tessdata\), which quarry.core.platform.find_tesseract() finds
@@ -11,7 +14,7 @@
 ; per-user install into %LOCALAPPDATA%\Programs instead (no admin needed).
 
 #ifndef AppVersion
-  #define AppVersion "0.0.0"
+  #error AppVersion is not defined: build with packaging\build_windows.ps1 (or pass /DAppVersion=x.y.z)
 #endif
 #ifndef AppSourceDir
   #define AppSourceDir "..\..\dist\Quarry"
@@ -41,7 +44,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir={#AppOutputDir}
-OutputBaseFilename=Quarry-{#AppVersion}-windows-x64-setup
+; Fixed, version-free name: the website links to releases/latest/download/<name>.
+OutputBaseFilename=Quarry-Windows-Setup
 ; AGPL-3.0-or-later licence page in the wizard.
 LicenseFile=..\..\LICENSE
 SetupIconFile=..\..\assets\brand\quarry.ico

@@ -48,6 +48,23 @@ and the [brand guide](docs/brand.md). Functionality is unchanged.
 
 - An error shake on invalid input.
 - ADR 0010, recording the move to the ybz design system.
+- **Downloadable installers** on GitHub Releases, the first published release: a `.dmg`
+  for Apple silicon and one for Intel Macs, and a Windows installer, each with Tesseract
+  (English) bundled so nothing else needs installing. The asset names are fixed and carry
+  no version (`Quarry-mac-AppleSilicon.dmg`, `Quarry-mac-Intel.dmg`,
+  `Quarry-Windows-Setup.exe`), so `releases/latest/download/<name>` always works.
+- Release notes with plain first-launch steps for the unsigned builds (Gatekeeper's
+  "Open Anyway", SmartScreen's "Run anyway"), and a **Download** section at the top of
+  the README.
+- A release smoke test that hides the system Tesseract and runs OCR with the frozen app
+  (the installed app on Windows), so the bundled Tesseract is proven to work.
+
+### Fixed
+
+- The Windows installer no longer has a fallback version: it always takes the version
+  from `src/quarry/__init__.py`, like the macOS `Info.plist`. A test keeps
+  `pyproject.toml` in step, and the release job checks the tag matches.
+- README clone URLs now point at the `Quarry` repository.
 
 ### Removed
 
@@ -129,7 +146,8 @@ Initial release of **Img-To-Txt**, by Yassine Ben Zriouil.
   JPEG images in a `screenshots/` folder and writes all results to `extracted_text.txt`,
   with a `--- filename ---` header for each image.
 
-[Unreleased]: https://github.com/YassineBenZriouil/Img-To-Txt/compare/v2.0.0...HEAD
-[2.0.0]: https://github.com/YassineBenZriouil/Img-To-Txt/compare/v1.1.0...v2.0.0
-[1.1.0]: https://github.com/YassineBenZriouil/Img-To-Txt/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/YassineBenZriouil/Img-To-Txt/releases/tag/v1.0.0
+[Unreleased]: https://github.com/YassineBenZriouil/Quarry/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/YassineBenZriouil/Quarry/releases/tag/v2.1.0
+[2.0.0]: https://github.com/YassineBenZriouil/Quarry/compare/v1.1.0...v2.0.0
+[1.1.0]: https://github.com/YassineBenZriouil/Quarry/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/YassineBenZriouil/Quarry/releases/tag/v1.0.0

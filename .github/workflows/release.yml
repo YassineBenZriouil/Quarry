@@ -18,9 +18,11 @@ jobs:
         include:
           - runner: macos-15  # macos-14 runners are retired; app still targets macOS 14+
             arch: arm64
+            dmg: Quarry-mac-AppleSilicon.dmg
           # Intel build (ADR 0007: separate arm64/x86_64 .dmg, no universal2).
           - runner: macos-15-intel
             arch: x86_64
+            dmg: Quarry-mac-Intel.dmg
     env:
       QT_QPA_PLATFORM: offscreen
       # Job-level so the step `if:` below can see whether signing secrets exist.
@@ -66,11 +68,22 @@ jobs:
         run: |
           dist/Quarry.app/Contents/MacOS/quarry-cli --version
           dist/Quarry.app/Contents/MacOS/quarry-cli doctor
+          test "$(defaults read "$PWD/dist/Quarry.app/Contents/Info.plist" CFBundleShortVersionString)" = \
+            "$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/quarry/__init__.py)"
+
+      # Zero-setup check: hide Homebrew's Tesseract so the app must use its bundled copy,
+      # then OCR a generated image with the frozen CLI.
+      - name: Smoke test bundled Tesseract (no system Tesseract)
+        run: |
+          brew unlink tesseract
+          if command -v tesseract; then echo "::error::system tesseract still on PATH"; exit 1; fi
+          uv run --group build python packaging/smoke_bundled.py \
+            dist/Quarry.app/Contents/MacOS/quarry-cli dist/Quarry.app
 
       - uses: actions/upload-artifact@v4
         with:
           name: quarry-macos-${{ matrix.arch }}
-          path: dist/*.dmg
+          path: dist/${{ matrix.dmg }}
           if-no-files-found: error
 
   windows:
@@ -88,10 +101,26 @@ jobs:
       - name: Build
         shell: pwsh
         run: ./packaging/build_windows.ps1
+      # Zero-setup check: remove the system Tesseract, install with the real installer
+      # (silent, per-user), then OCR a generated image with the installed CLI.
+      - name: Smoke test installer (no system Tesseract)
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force "$env:ProgramFiles\Tesseract-OCR"
+          Remove-Item -Force -ErrorAction SilentlyContinue "$env:ChocolateyInstall\bin\tesseract.exe"
+          if (Get-Command tesseract -ErrorAction SilentlyContinue) { throw "system tesseract still on PATH" }
+          $dir = Join-Path $env:RUNNER_TEMP "QuarryInstall"
+          $p = Start-Process -FilePath "dist\Quarry-Windows-Setup.exe" -Wait -PassThru -ArgumentList @(
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$dir")
+          if ($p.ExitCode -ne 0) { throw "installer failed ($($p.ExitCode))" }
+          $ver = (Get-Item "$dir\Quarry.exe").VersionInfo.ProductVersion
+          Write-Host "installed Quarry.exe ProductVersion: $ver"
+          uv run --group build python packaging/smoke_bundled.py "$dir\quarry-cli.exe" "$dir"
+          if ($LASTEXITCODE -ne 0) { throw "smoke test failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: quarry-windows-x64
-          path: dist/*-setup.exe
+          path: dist/Quarry-Windows-Setup.exe
           if-no-files-found: error
 
   publish:
@@ -100,14 +129,33 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches the app version
+        run: |
+          VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/quarry/__init__.py)
+          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match __version__ ${VERSION}"
+            exit 1
+          fi
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
+      # The website links to releases/latest/download/<name>: these names are a contract.
+      - name: Check asset names
+        run: |
+          ls -la artifacts
+          for f in Quarry-mac-AppleSilicon.dmg Quarry-mac-Intel.dmg Quarry-Windows-Setup.exe; do
+            test -s "artifacts/$f" || { echo "::error::missing asset $f"; exit 1; }
+          done
       - name: Create release and upload assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -la artifacts
-          gh release create "${GITHUB_REF_NAME}" artifacts/* \
-            --repo "${GITHUB_REPOSITORY}" --title "Quarry ${GITHUB_REF_NAME}" --generate-notes
+          sed -e "s|{{TAG}}|${GITHUB_REF_NAME}|g" -e "s|{{REPO}}|${GITHUB_REPOSITORY}|g" \
+            .github/release-notes.md > "$RUNNER_TEMP/notes.md"
+          gh release create "${GITHUB_REF_NAME}" \
+            artifacts/Quarry-mac-AppleSilicon.dmg artifacts/Quarry-mac-Intel.dmg \
+            artifacts/Quarry-Windows-Setup.exe \
+            --repo "${GITHUB_REPOSITORY}" --title "Quarry ${GITHUB_REF_NAME#v}" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes --latest
